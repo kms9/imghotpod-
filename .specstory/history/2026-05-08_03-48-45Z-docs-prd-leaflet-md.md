@@ -36745,3 +36745,6918 @@ _**Agent (gpt-5.5 2026-05-08 13:59:27Z)**_
 - `npx openspec validate add-leaflet-image-canvas-mvp --strict` 通过。
 
 这次只改了需求和 spec 文档，没有改应用代码。
+
+---
+
+_**User (2026-05-08 14:32:33Z)**_
+
+$openspec-archive-change  add-leaflet-image-canvas-mvp
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 14:32:49Z)**_
+
+我会按 `openspec-archive-change` 流程处理：先检查 change 状态、任务完成度和 delta spec 是否需要同步，再归档到带日期的 archive 目录。
+
+_**Agent (gpt-5.5 2026-05-08 14:32:49Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec status --change "add-leaflet-image-canvas-mvp" --json`</summary>
+```
+Chunk ID: 152582
+Wall time: 1.0024 seconds
+Process running with session ID 98469
+Original token count: 133
+Output:
+{
+  "changeName": "add-leaflet-image-canvas-mvp",
+  "schemaName": "spec-driven",
+  "isComplete": true,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done"
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "done"
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "done"
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "done"
+    }
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:32:49Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,140p' openspec/changes/add-leaflet-image-canvas-mvp/tasks.md`</summary>
+```
+Chunk ID: bcccdc
+Wall time: 0.0007 seconds
+Process exited with code 0
+Original token count: 1506
+Output:
+## 1. 项目基础与资产发现
+
+- [x] 1.1 确认独立 Web 应用结构，补齐 Node.js + TypeScript + React + Vite 运行入口和基础页面路由。
+- [x] 1.2 安装并接入 Leaflet 及必要样式，确保地图容器可在编辑器页面正常挂载。
+- [x] 1.3 实现 `docs/img` 图片资产发现或静态清单，按稳定排序生成当前全部图片列表。
+- [x] 1.4 实现 `assetResolver`，将 `SceneImage.url` 中的相对资源路径转换为浏览器可访问 URL。
+- [x] 1.5 建立 Node TypeScript 本地图片服务边界，预留 `GET /api/images` 或等价图片列表能力。
+- [x] 1.6 基于图片列表创建初始 `InteractiveMapProject`，为每张图片生成独立 Scene，并将 `startSceneId` 指向第一张图片。
+
+## 2. 数据模型与校验
+
+- [x] 2.1 定义 `InteractiveMapProject`、`Scene`、`SceneImage`、`ViewState`、`Anchor`、`AnchorAction` 等 TypeScript 类型。
+- [x] 2.2 实现项目创建、Scene 更新、锚点新增、锚点更新、锚点删除等纯数据操作函数。
+- [x] 2.3 实现完整业务校验，覆盖 `docs/img` 全量 Scene、图片路径、坐标范围、zoom 范围、ID 唯一性和引用完整性。
+- [x] 2.4 区分草稿保存校验与预览/导出完整校验，保存允许未完成配置，预览和导出必须阻断错误项目。
+
+## 3. Leaflet 图片画布
+
+- [x] 3.1 实现 `imagePointToLatLng`、`latLngToImagePoint` 和 `getImageBounds` 坐标转换函数。
+- [x] 3.2 实现 Leaflet Map 初始化，使用 `L.CRS.Simple`、`L.ImageOverlay` 和 `[[0, 0], [image.height, image.width]]` bounds。
+- [x] 3.3 实现 Scene 渲染和切换逻辑，切换时清理旧 image overlay 与锚点 layer group。
+- [x] 3.4 实现默认 `fitBounds`、拖拽、滚轮缩放、双击缩放和 bounds 约束。
+- [x] 3.5 在 select 模式下支持空格抓手、鼠标拖拽、Mac 触控板双指平移和修饰键滚动缩放。
+- [x] 3.6 修正 Scene 数据更新后的视图重置逻辑，避免新增或选中热点时被 `initialView.zoom` 自动放大。
+
+## 4. 锚点编辑器
+
+- [x] 4.1 实现编辑器状态，包含 `mode`、`selectedSceneId`、`selectedAnchorId`、`selectedTool`、`dirty`、`lastSavedAt` 和 `validationErrors`。
+- [x] 4.2 实现 Scene 列表、顶部工具栏、Leaflet 画布和右侧属性面板布局。
+- [x] 4.3 在编辑模式且 `selectedTool` 为 `anchor` 时，禁止点击图片空白区域创建点锚点。
+- [x] 4.4 支持锚点选择、取消选择、拖动更新 `x/y`、删除确认，并在数据变更后标记 `dirty`。
+- [x] 4.5 在属性面板支持编辑锚点 title、description、x、y、zoom、visibleMinZoom、visibleMaxZoom、style、热点区域和 `scene` action 跳转目标。
+- [x] 4.6 防止点击已有锚点时穿透触发画布空白点击新增锚点。
+- [x] 4.7 支持在 anchor 工具下左键框选矩形热点区域，并保存 `region.x/y/width/height`。
+- [x] 4.8 在属性面板中支持通过当前项目图片选择 `scene` action 的目标 Scene。
+- [x] 4.9 支持左侧 Scene 列表收起和展开，并在收起时释放主画布宽度。
+- [x] 4.10 限制 Leaflet 画布在中间工作区内，确保图片 layer 不遮挡右侧属性面板。
+
+## 5. Action 与只读预览
+
+- [x] 5.1 实现 `focusAnchor`，点击锚点时使用 Leaflet `flyTo` 聚焦到锚点的 `x/y` 和 zoom。
+- [x] 5.2 预览交互收敛为仅执行 `scene` action 图片跳转。
+- [x] 5.3 跳转后默认对目标图片执行 `fitBounds`，避免目标图片缩放过大。
+- [x] 5.4 实现 `scene` action 切换目标 Scene，并在存在有效 `focusAnchorId` 时聚焦目标锚点。
+- [x] 5.5 实现预览跳转历史和回退按钮，并恢复跳转前视图中心和缩放。
+- [x] 5.6 实现编辑器内置只读预览，进入前执行完整校验，预览中禁止新增、拖动、删除和编辑锚点。
+- [x] 5.7 支持从预览返回编辑器，并恢复进入预览前的 Scene 和可恢复的选中锚点。
+- [x] 5.8 在预览模式提供 Scene 图片选择入口，允许直接选择任一图片进行只读预览并支持回退。
+
+## 6. 保存、导入与导出
+
+- [x] 6.1 实现保存 `project.json` 草稿，保存后将 `dirty` 置为 false 并记录 `lastSavedAt`。
+- [x] 6.2 实现导出 `project.json`，导出前执行完整业务校验，失败时不下载文件并展示错误。
+- [x] 6.3 实现导入 `project.json`，恢复项目、Scene、锚点和 action 配置，并按 `SceneImage.url` 通过资源解析层加载原始图片。
+- [x] 6.4 确保 `project.json` 只包含配置、图片相对路径和图片元信息，不包含图片二进制、data URL、运行时绝对 URL 或 Leaflet 实例数据。
+
+## 7. 验收与测试
+
+- [x] 7.1 验证新项目可基于 `docs/img` 当前全部 8 张图片创建 8 个 Scene。
+- [x] 7.2 验证每张图片都能显示、拖拽、缩放，并只能通过框选创建热点�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:32:49Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `find openspec -maxdepth 4 -type f | sort`</summary>
+```
+Chunk ID: b4c896
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 63
+Output:
+openspec/changes/add-leaflet-image-canvas-mvp/.openspec.yaml
+openspec/changes/add-leaflet-image-canvas-mvp/design.md
+openspec/changes/add-leaflet-image-canvas-mvp/proposal.md
+openspec/changes/add-leaflet-image-canvas-mvp/tasks.md
+openspec/config.yaml
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:32:49Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `find openspec/changes/add-leaflet-image-canvas-mvp/specs -type f -maxdepth 3 -print`</summary>
+```
+Chunk ID: e76372
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 21
+Output:
+openspec/changes/add-leaflet-image-canvas-mvp/specs/leaflet-image-canvas/spec.md
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:32:59Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: cec7ff
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:32:59Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `find openspec/specs -type f -maxdepth 3 -print 2>/dev/null || true`</summary>
+```
+Chunk ID: bf3a07
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:32:59Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' openspec/changes/add-leaflet-image-canvas-mvp/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 62a09a
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2927
+Output:
+## ADDED Requirements
+
+### Requirement: 基于 docs/img 全量生成 Scene
+
+系统 SHALL 使用 `docs/img` 目录下当前全部原始图片生成项目 Scene，每张图片对应一个独立 Scene。
+
+#### Scenario: 创建项目生成全部 Scene
+- **WHEN** 用户创建新项目
+- **THEN** 系统 SHALL 按 `docs/img` 目录排序读取当前全部图片并创建对应数量的 Scene
+- **AND** 当前目录包含 8 张图片时系统 SHALL 创建 8 个 Scene
+
+#### Scenario: 默认起始 Scene
+- **WHEN** 系统完成新项目初始化
+- **THEN** `startSceneId` SHALL 指向排序后的第一张图片对应的 Scene
+- **AND** 编辑器 SHALL 默认选中该 Scene
+
+#### Scenario: 图片路径来源
+- **WHEN** 系统生成 SceneImage
+- **THEN** `SceneImage.url` SHALL 保存指向 `docs/img` 原始图片的相对路径
+- **AND** 系统 MUST NOT 将图片二进制或 data URL 写入 `project.json`
+
+### Requirement: 通过资源解析层访问图片
+
+系统 SHALL 将项目数据中的图片相对路径解析为浏览器可访问 URL，并为后续 Node 本地文件服务器保留扩展点。
+
+#### Scenario: 解析 demo 图片路径
+- **WHEN** Scene 使用 `docs/img/example.png` 作为 `SceneImage.url`
+- **THEN** 系统 SHALL 通过 `assetResolver` 将其解析为运行时可访问 URL
+- **AND** Leaflet 渲染层 SHALL 使用解析后的 URL 加载图片
+
+#### Scenario: 项目数据不保存运行时 URL
+- **WHEN** 系统保存或导出 `project.json`
+- **THEN** `SceneImage.url` SHALL 保留稳定相对路径
+- **AND** 文件 MUST NOT 保存带端口、host 或临时 object URL 的运行时地址
+
+#### Scenario: 图片列表服务
+- **WHEN** Node TypeScript 本地服务可用
+- **THEN** 系统 SHOULD 提供图片列表接口或等价服务边界
+- **AND** 图片列表 SHALL 包含相对路径、运行时 URL、宽度、高度和可选 alt 信息
+
+### Requirement: 使用 Leaflet 渲染图片画布
+
+系统 SHALL 使用 Leaflet 的 `L.CRS.Simple` 和 `L.ImageOverlay` 将每个 Scene 图片渲染为可拖拽、可缩放的图片画布。
+
+#### Scenario: 渲染 Scene 图片
+- **WHEN** 用户打开或切换到任一 Scene
+- **THEN** 系统 SHALL 使用该 Scene 的图片路径和 bounds 渲染图片 overlay
+- **AND** bounds SHALL 使用 `[[0, 0], [image.height, image.width]]`
+
+#### Scenario: 拖拽和缩放图片
+- **WHEN** 用户在编辑模式或预览模式拖拽、滚轮缩放、双击缩放图片
+- **THEN** 系统 SHALL 更新 Leaflet 视图
+- **AND** 图片 SHALL 保持在配置的 bounds 约束内
+
+#### Scenario: select 模式下以 Sketch 风格平移图片
+- **WHEN** 编辑器处于编辑模式且 `selectedTool` 为 `select`
+- **THEN** 用户 SHALL 能通过鼠标左键拖拽平移图片
+- **AND** 用户 SHALL 能按住空格键进入抓手平移状态
+- **AND** 用户 SHALL 能使用 Mac 触控板双指滚动平移图片
+- **AND** 用户 SHALL 能按住 Option/Alt、Command/Meta 或 Ctrl 后滚动进行缩放
+
+#### Scenario: 适配容器
+- **WHEN** 用户打开或切换 Scene
+- **THEN** 系统 SHALL 对图片 bounds 执行 `fitBounds`
+- **AND** 系统 MUST NOT 使用固定 `initialView.zoom` 导致图片默认放大超出中间画布
+
+#### Scenario: Scene 列表收起和展开
+- **WHEN** 用户点击 Scene 列表收起按钮
+- **THEN** 左侧 Scene 面板 SHALL 收起为窄栏
+- **AND** Leaflet 图片画布 SHALL 自动扩展占用释放出的宽度
+- **WHEN** 用户点击展开按钮
+- **THEN** 系统 SHALL 恢复 Scene 列表
+
+#### Scenario: 编辑热点不改变当前缩放
+- **WHEN** 用户框选创建热点、选中热点或修改热点配置
+- **THEN** 系统 SHALL 保持当前 Leaflet 缩放和平移状态
+- **AND** 系统 MUST NOT 因为 Scene 数据更新而自动放大图片
+
+#### Scenario: 图片画布不遮挡属性面板
+- **WHEN** 编辑器显示右侧属性面板
+- **THEN** Leaflet 图片和交互 layer SHALL 被限制在中间画布区域内
+- **AND** 图片 layer MUST NOT 覆盖或遮挡右侧属性面板
+
+### Requirement: 使用图片像素坐标存储位置
+
+系统 SHALL 使用图片像素坐标 `x/y` 作为锚点和视角位置的项目存储格式。
+
+#### Scenario: 从 Leaflet 坐标保存锚点
+- **WHEN** 用户在地图上新增或拖动锚点
+- **THEN** 系统 SHALL 将 Leaflet 坐标转换为图片像素坐标
+- **AND** `anchor.x` SHALL 等于 Leaflet `lng` 的四舍五入值
+- **AND** `anchor.y` SHALL 等于 Leaflet `lat` 的四舍五入值
+
+#### Scenario: 从项目数据渲染锚点
+- **WHEN** 系统渲染已有锚点
+- **THEN** 系统 SHALL 将 `anchor.x/y` 转换为 Leaflet `latLng(y, x)`
+
+#### Scenario: 禁止存储 Leaflet 原始坐标
+- **WHEN** 系统保存 `project.json`
+- **THEN** 锚点位置 MUST NOT 以 Leaflet `[lat, lng]` 或百分比坐标作为主存储格式
+
+### Requirement: 编辑锚点
+
+系统 SHALL 支持在编辑模式下新增、选择、拖动、删除和编�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:32:59Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `find openspec -maxdepth 2 -type d | sort`</summary>
+```
+Chunk ID: 8a8eb0
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 28
+Output:
+openspec
+openspec/changes
+openspec/changes/add-leaflet-image-canvas-mvp
+openspec/changes/archive
+openspec/specs
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:33:06Z)**_
+
+状态检查结果：`add-leaflet-image-canvas-mvp` 的 artifacts 全部 done，tasks 也全部完成。delta spec 存在，但 `openspec/specs/leaflet-image-canvas/spec.md` 还不存在，所以归档前有一次同步选择：把这份 delta spec 写入正式 capability spec，或者直接归档不写主 spec。
+
+_**Agent (gpt-5.5 2026-05-08 14:33:09Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="request_user_input"><details>
+<summary>Tool use: **request_user_input**</summary>
+```
+request_user_input is unavailable in Default mode
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:33:14Z)**_
+
+归档前需要你确认一下 spec 同步方式。
+
+检查结果：
+- `openspec status --change "add-leaflet-image-canvas-mvp" --json`：全部 artifacts 都是 `done`
+- `tasks.md`：全部任务已完成
+- delta spec 存在：`openspec/changes/add-leaflet-image-canvas-mvp/specs/leaflet-image-canvas/spec.md`
+- 主 spec 还不存在：`openspec/specs/leaflet-image-canvas/spec.md`
+
+请选择一种：
+
+1. `Sync now`：先把 delta spec 同步成正式主 spec，再归档。推荐。
+2. `Archive only`：不创建主 spec，直接归档 change。
+3. `Cancel`：取消归档。
+
+---
+
+_**User (2026-05-08 14:33:33Z)**_
+
+Sync now
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 14:33:44Z)**_
+
+我会先把 delta spec 同步到主规格目录，再运行 OpenSpec 校验，最后移动 change 到 `openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/`。
+
+_**Agent (gpt-5.5 2026-05-08 14:33:44Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,220p' openspec/config.yaml`</summary>
+```
+Chunk ID: 9f4e0e
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 329
+Output:
+schema: spec-driven
+
+# Project context (optional)
+# This is shown to AI when creating artifacts.
+# Add your tech stack, conventions, style guides, domain knowledge, etc.
+# Example:
+#   context: |
+#     Tech stack: TypeScript, React, Node.js
+#     We use conventional commits
+#     Domain: e-commerce platform
+context: |
+  OpenSpec artifacts should be written primarily in Simplified Chinese.
+  Use English only for code identifiers, API names, file paths, commands,
+  schema keywords, protocol names, and short technical terms that are clearer
+  or standard in English.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always include a "Non-goals" section
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - 主要使用简体中文撰写。
+    - 标题、背景、目标、非目标、影响范围和风险说明优先使用中文。
+  spec:
+    - 主要使用简体中文撰写需求、场景和验收标准。
+    - Requirement、Scenario、GIVEN、WHEN、THEN 等 OpenSpec 关键字保持英文格式。
+  tasks:
+    - 主要使用简体中文撰写任务描述和检查项。
+    - 命令、文件路径、函数名、配置键和代码标识保持原文。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:33:44Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `find openspec/specs -maxdepth 3 -type f -print -exec sed -n '1,40p' {} \;`</summary>
+```
+Chunk ID: 9db6b9
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:33:44Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `test -e openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp && echo exists || echo missing`</summary>
+```
+Chunk ID: efdee4
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2
+Output:
+missing
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:33:51Z)**_
+
+同步策略很直接：当前主 spec 不存在，所以这次不是合并旧内容，而是把 delta spec 作为新的 `leaflet-image-canvas` capability spec，并把 delta 头部从 `ADDED Requirements` 转为正式 `Requirements`。
+
+_**Agent (gpt-5.5 2026-05-08 14:33:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `mkdir -p openspec/specs/leaflet-image-canvas && cp openspec/changes/add-leaflet-image-canvas-mvp/specs/leaflet-image-canvas/spec.md openspec/specs/leaflet-image-canvas/spec.md && perl -0pi -e 's/^## ADDED Requirements/## Requirements/' openspec/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 63c237
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 69
+Output:
+perl: warning: Setting locale failed.
+perl: warning: Please check that your locale settings:
+	LC_ALL = "C.UTF-8",
+	LC_CTYPE = "C.UTF-8",
+	LANG = "en_US.UTF-8"
+    are supported and installed on your system.
+perl: warning: Falling back to a fallback locale ("en_US.UTF-8").
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:00Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec validate --specs --strict`</summary>
+```
+Chunk ID: c5d87d
+Wall time: 1.0013 seconds
+Process running with session ID 14602
+Original token count: 21
+Output:
+- Validating...
+✗ spec/leaflet-image-canvas
+Totals: 0 passed, 1 failed (1 items)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:00Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npx openspec validate add-leaflet-image-canvas-mvp --strict`</summary>
+```
+Chunk ID: b36939
+Wall time: 1.0013 seconds
+Process running with session ID 28269
+Original token count: 12
+Output:
+Change 'add-leaflet-image-canvas-mvp' is valid
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:00Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,20p' openspec/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 42c107
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 225
+Output:
+## Requirements
+
+### Requirement: 基于 docs/img 全量生成 Scene
+
+系统 SHALL 使用 `docs/img` 目录下当前全部原始图片生成项目 Scene，每张图片对应一个独立 Scene。
+
+#### Scenario: 创建项目生成全部 Scene
+- **WHEN** 用户创建新项目
+- **THEN** 系统 SHALL 按 `docs/img` 目录排序读取当前全部图片并创建对应数量的 Scene
+- **AND** 当前目录包含 8 张图片时系统 SHALL 创建 8 个 Scene
+
+#### Scenario: 默认起始 Scene
+- **WHEN** 系统完成新项目初始化
+- **THEN** `startSceneId` SHALL 指向排序后的第一张图片对应的 Scene
+- **AND** 编辑器 SHALL 默认选中该 Scene
+
+#### Scenario: 图片路径来源
+- **WHEN** 系统生成 SceneImage
+- **THEN** `SceneImage.url` SHALL 保存指向 `docs/img` 原始图片的相对路径
+- **AND** 系统 MUST NOT 将图片二进制或 data URL 写入 `project.json`
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:04Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 960483
+Wall time: 0.0000 seconds
+Process exited with code 1
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:07Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 9244cc
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:10Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec validate spec/leaflet-image-canvas --strict --verbose`</summary>
+```
+Chunk ID: 9a15b1
+Wall time: 0.0739 seconds
+Process exited with code 1
+Original token count: 9
+Output:
+error: unknown option '--verbose'
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:15Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec validate spec/leaflet-image-canvas --strict --json`</summary>
+```
+Chunk ID: 6b911b
+Wall time: 1.0018 seconds
+Process running with session ID 23989
+Original token count: 27
+Output:
+Unknown item 'spec/leaflet-image-canvas'
+Did you mean: leaflet-image-canvas, add-leaflet-image-canvas-mvp?
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:16Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec validate --help`</summary>
+```
+Chunk ID: 6653c5
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 150
+Output:
+Usage: openspec validate [options] [item-name]
+
+Validate changes and specs
+
+Options:
+  --all              Validate all changes and specs
+  --changes          Validate all changes
+  --specs            Validate all specs
+  --type <type>      Specify item type when ambiguous: change|spec
+  --strict           Enable strict validation mode
+  --json             Output validation results as JSON
+  --concurrency <n>  Max concurrent validations (defaults to env
+                     OPENSPEC_CONCURRENCY or 6)
+  --no-interactive   Disable interactive prompts
+  -h, --help         display help for command
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:16Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec show spec/leaflet-image-canvas --json`</summary>
+```
+Chunk ID: 8a835e
+Wall time: 1.0005 seconds
+Process running with session ID 4234
+Original token count: 27
+Output:
+Unknown item 'spec/leaflet-image-canvas'
+Did you mean: leaflet-image-canvas, add-leaflet-image-canvas-mvp?
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:21Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec validate leaflet-image-canvas --type spec --strict --json`</summary>
+```
+Chunk ID: c2f5ef
+Wall time: 1.0024 seconds
+Process running with session ID 74984
+Original token count: 198
+Output:
+{
+  "items": [
+    {
+      "id": "leaflet-image-canvas",
+      "type": "spec",
+      "valid": false,
+      "issues": [
+        {
+          "level": "ERROR",
+          "path": "file",
+          "message": "Spec must have a Purpose section. Missing required sections. Expected headers: \"## Purpose\" and \"## Requirements\". Example:\n## Purpose\n[brief purpose]\n\n## Requirements\n### Requirement: Clear requirement statement\nUsers SHALL ...\n\n#### Scenario: Descriptive name\n- **WHEN** ...\n- **THEN** ..."
+        }
+      ],
+      "durationMs": 1
+    }
+  ],
+  "summary": {
+    "totals": {
+      "items": 1,
+      "passed": 0,
+      "failed": 1
+    },
+    "byType": {
+      "spec": {
+        "items": 1,
+        "passed": 0,
+        "failed": 1
+      }
+    }
+  },
+  "version": "1.0"
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:21Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec show leaflet-image-canvas --type spec --json`</summary>
+```
+Chunk ID: 437f7e
+Wall time: 0.0000 seconds
+Process exited with code 1
+Original token count: 12
+Output:
+
+✖ Error: Spec must have a Purpose section
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:25Z)**_
+
+主 spec 校验提示需要 `## Purpose`，delta spec 原本不需要这个段落。我要补一个简短 Purpose，然后重新校验。
+
+_**Agent (gpt-5.5 2026-05-08 14:34:28Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/openspec/specs/leaflet-image-canvas/spec.md`**
+
+```diff
+@@
+-## Requirements
++## Purpose
++
++定义 Leaflet 图片画布 MVP 的正式能力边界：基于 `docs/img` 原始图片生成 Scene，支持框选热点、图片间跳转、内置只读预览、显式 `project.json` 保存/导入/导出，以及对应的数据校验和资源解析规则。
++
++## Requirements
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:33Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec validate leaflet-image-canvas --type spec --strict --json`</summary>
+```
+Chunk ID: dbf45f
+Wall time: 1.0018 seconds
+Process running with session ID 3775
+Original token count: 95
+Output:
+{
+  "items": [
+    {
+      "id": "leaflet-image-canvas",
+      "type": "spec",
+      "valid": true,
+      "issues": [],
+      "durationMs": 2
+    }
+  ],
+  "summary": {
+    "totals": {
+      "items": 1,
+      "passed": 1,
+      "failed": 0
+    },
+    "byType": {
+      "spec": {
+        "items": 1,
+        "passed": 1,
+        "failed": 0
+      }
+    }
+  },
+  "version": "1.0"
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:33Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npx openspec validate add-leaflet-image-canvas-mvp --strict`</summary>
+```
+Chunk ID: dde815
+Wall time: 1.0009 seconds
+Process running with session ID 67983
+Original token count: 12
+Output:
+Change 'add-leaflet-image-canvas-mvp' is valid
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:33Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `test -e openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp && echo exists || echo missing`</summary>
+```
+Chunk ID: 968564
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2
+Output:
+missing
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:46Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 3fa786
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:46Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 318519
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:49Z)**_
+
+主 spec 已同步并通过严格校验，change 本身也仍然有效。现在执行归档移动，并保留 `.openspec.yaml` 随目录一起进入 archive。
+
+_**Agent (gpt-5.5 2026-05-08 14:34:51Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `mkdir -p openspec/changes/archive && mv openspec/changes/add-leaflet-image-canvas-mvp openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp`</summary>
+```
+Chunk ID: 1f113a
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:57Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec validate --all --strict --json`</summary>
+```
+Chunk ID: 08a60c
+Wall time: 1.0024 seconds
+Process running with session ID 30873
+Original token count: 117
+Output:
+{
+  "items": [
+    {
+      "id": "leaflet-image-canvas",
+      "type": "spec",
+      "valid": true,
+      "issues": [],
+      "durationMs": 2
+    }
+  ],
+  "summary": {
+    "totals": {
+      "items": 1,
+      "passed": 1,
+      "failed": 0
+    },
+    "byType": {
+      "change": {
+        "items": 0,
+        "passed": 0,
+        "failed": 0
+      },
+      "spec": {
+        "items": 1,
+        "passed": 1,
+        "failed": 0
+      }
+    }
+  },
+  "version": "1.0"
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:57Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `test -d openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp && find openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp -maxdepth 3 -type f | sort`</summary>
+```
+Chunk ID: e9c04a
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 102
+Output:
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/.openspec.yaml
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/design.md
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/proposal.md
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/specs/leaflet-image-canvas/spec.md
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/tasks.md
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:34:57Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `git status --short openspec docs/prd/Leaflet\ 图片画布.md`</summary>
+```
+Chunk ID: 50c877
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 94
+Output:
+ D openspec/changes/add-leaflet-image-canvas-mvp/.openspec.yaml
+ D openspec/changes/add-leaflet-image-canvas-mvp/design.md
+ D openspec/changes/add-leaflet-image-canvas-mvp/proposal.md
+ D openspec/changes/add-leaflet-image-canvas-mvp/specs/leaflet-image-canvas/spec.md
+ D openspec/changes/add-leaflet-image-canvas-mvp/tasks.md
+?? openspec/changes/archive/
+?? openspec/specs/
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:35:01Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 4c78da
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:35:05Z)**_
+
+## Archive Complete
+
+**Change:** `add-leaflet-image-canvas-mvp`  
+**Schema:** `spec-driven`  
+**Archived to:** `openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/`  
+**Specs:** Synced to `openspec/specs/leaflet-image-canvas/spec.md`
+
+All artifacts complete. All tasks complete.
+
+Validation passed:
+- `openspec validate leaflet-image-canvas --type spec --strict --json`
+- `npx openspec validate add-leaflet-image-canvas-mvp --strict`
+- `openspec validate --all --strict --json`
+
+---
+
+_**User (2026-05-08 14:37:50Z)**_
+
+我们在当前的这个基础上 是否这可以进行考虑 在当前的基础上 来实现一个将我们的预览功能 到处为一个单独的html页面 包括图片 可以实现在一个单个html上实现目前的预览的交互效果?
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 14:38:02Z)**_
+
+我先看一下当前 `docs/img` 的图片总量级，这会直接决定“单个 HTML 内嵌全部图片”是否现实。单文件导出技术上可做，但文件体积和浏览器加载方式是主要约束。
+
+_**Agent (gpt-5.5 2026-05-08 14:38:02Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `du -ch docs/img/*.png | tail -n 1`</summary>
+```
+Chunk ID: 4cd4dd
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 3
+Output:
+ 14M	total
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:38:02Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `du -h docs/img/*.png | sort -h`</summary>
+```
+Chunk ID: abf891
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 124
+Output:
+1.2M	docs/img/ChatGPT Image 2026年4月28日 14_04_19 (6).png
+1.3M	docs/img/ChatGPT Image 2026年4月28日 14_04_19 (4).png
+1.4M	docs/img/ChatGPT Image 2026年4月28日 14_04_19 (5).png
+2.1M	docs/img/ChatGPT Image 2026年4月28日 14_04_18 (1).png
+2.1M	docs/img/ChatGPT Image 2026年4月28日 14_04_18 (2).png
+2.1M	docs/img/ChatGPT Image 2026年4月28日 14_04_19 (3).png
+2.1M	docs/img/ChatGPT Image 2026年4月28日 14_04_19 (7).png
+2.1M	docs/img/ChatGPT Image 2026年4月28日 14_04_20 (8).png
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:38:02Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `rg -n "Leaflet|export|serializeProject|resolveImageUrl|imageManifest|project.json|preview" src server docs/prd/Leaflet\ 图片画布.md openspec/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: dd7d16
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 6771
+Output:
+openspec/specs/leaflet-image-canvas/spec.md:3:定义 Leaflet 图片画布 MVP 的正式能力边界：基于 `docs/img` 原始图片生成 Scene，支持框选热点、图片间跳转、内置只读预览、显式 `project.json` 保存/导入/导出，以及对应的数据校验和资源解析规则。
+openspec/specs/leaflet-image-canvas/spec.md:24:- **AND** 系统 MUST NOT 将图片二进制或 data URL 写入 `project.json`
+openspec/specs/leaflet-image-canvas/spec.md:33:- **AND** Leaflet 渲染层 SHALL 使用解析后的 URL 加载图片
+openspec/specs/leaflet-image-canvas/spec.md:36:- **WHEN** 系统保存或导出 `project.json`
+openspec/specs/leaflet-image-canvas/spec.md:45:### Requirement: 使用 Leaflet 渲染图片画布
+openspec/specs/leaflet-image-canvas/spec.md:47:系统 SHALL 使用 Leaflet 的 `L.CRS.Simple` 和 `L.ImageOverlay` 将每个 Scene 图片渲染为可拖拽、可缩放的图片画布。
+openspec/specs/leaflet-image-canvas/spec.md:56:- **THEN** 系统 SHALL 更新 Leaflet 视图
+openspec/specs/leaflet-image-canvas/spec.md:74:- **AND** Leaflet 图片画布 SHALL 自动扩展占用释放出的宽度
+openspec/specs/leaflet-image-canvas/spec.md:80:- **THEN** 系统 SHALL 保持当前 Leaflet 缩放和平移状态
+openspec/specs/leaflet-image-canvas/spec.md:85:- **THEN** Leaflet 图片和交互 layer SHALL 被限制在中间画布区域内
+openspec/specs/leaflet-image-canvas/spec.md:92:#### Scenario: 从 Leaflet 坐标保存锚点
+openspec/specs/leaflet-image-canvas/spec.md:94:- **THEN** 系统 SHALL 将 Leaflet 坐标转换为图片像素坐标
+openspec/specs/leaflet-image-canvas/spec.md:95:- **AND** `anchor.x` SHALL 等于 Leaflet `lng` 的四舍五入值
+openspec/specs/leaflet-image-canvas/spec.md:96:- **AND** `anchor.y` SHALL 等于 Leaflet `lat` 的四舍五入值
+openspec/specs/leaflet-image-canvas/spec.md:100:- **THEN** 系统 SHALL 将 `anchor.x/y` 转换为 Leaflet `latLng(y, x)`
+openspec/specs/leaflet-image-canvas/spec.md:102:#### Scenario: 禁止存储 Leaflet 原始坐标
+openspec/specs/leaflet-image-canvas/spec.md:103:- **WHEN** 系统保存 `project.json`
+openspec/specs/leaflet-image-canvas/spec.md:104:- **THEN** 锚点位置 MUST NOT 以 Leaflet `[lat, lng]` 或百分比坐标作为主存储格式
+openspec/specs/leaflet-image-canvas/spec.md:225:### Requirement: 保存 project.json 草稿
+openspec/specs/leaflet-image-canvas/spec.md:227:系统 SHALL 支持将当前项目配置保存为显式 `project.json` 草稿。
+openspec/specs/leaflet-image-canvas/spec.md:231:- **THEN** 系统 SHALL 生成或更新 `project.json`
+openspec/specs/leaflet-image-canvas/spec.md:240:- **WHEN** 用户导入保存过的 `project.json`
+openspec/specs/leaflet-image-canvas/spec.md:244:### Requirement: 导出和导入 project.json
+openspec/specs/leaflet-image-canvas/spec.md:246:系统 SHALL 支持导出通过校验的 `project.json`，并支持再次导入恢复项目配置。
+openspec/specs/leaflet-image-canvas/spec.md:255:- **THEN** 系统 SHALL 下载 `project.json`
+openspec/specs/leaflet-image-canvas/spec.md:260:- **WHEN** 用户导入有效 `project.json`
+src/lib/project.test.ts:5:import { STATIC_IMAGE_ASSETS } from "./imageManifest";
+src/lib/project.test.ts:7:import { parseProjectJson, serializeProject, validateProject } from "./validation";
+src/lib/project.test.ts:75:  it("converts between image pixel coordinates and Leaflet coordinates", () => {
+src/lib/project.test.ts:80:  it("keeps project.json free of image binaries and runtime image URLs", () => {
+src/lib/project.test.ts:82:    const json = serializeProject(project);
+src/lib/project.test.ts:125:    const internalCurrent: UrlAction = { type: "url", url: "/preview", openInNewTab: false };
+src/lib/project.test.ts:126:    const internalNewTab: UrlAction = { type: "url", url: "/preview", openInNewTab: true };
+docs/prd/Leaflet 图片画布.md:1:下面是一版 **Leaflet-only MVP 需求文档 + 技术文档 v0.1**。我把之前未确定的问题都收敛成了推荐方案：**先不做 GSAP，不做复杂叙事动画，不做后台 CMS，先把产品做成一个基于 Node.js + TypeScript 的独立 Web 应用；demo 阶段基于 `docs/img` 目录下的本地原始图片做可编辑交互地图，并在编辑器内完成只读预览、显式 JSON 保存、导入导出验证。后续可以演进出本地文件服务器，统一管理和提供图片资源。**
+docs/prd/Leaflet 图片画布.md:11:目标是做一个基于 Leaflet 的静态图片交互编辑器，并以 Node.js + TypeScript 独立 Web 应用的形式运行。demo 阶段让用户可以在 `docs/img` 目录下的本地原始图片上添加锚点、配置点击行为，并在编辑器中以只读预览验证展示效果。MVP 阶段以显式 `project.json` 配置和原始图片文件作为数据源，不把图片转成 data URL，也不把 localStorage 作为项目数据闭环。
+do
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:38:23Z)**_
+
+可以做，而且在当前基础上很适合做成下一步能力。
+
+建议定义成一个新导出能力：**导出单页 HTML 预览包**。它和当前 `project.json` 保存不冲突：`project.json` 仍然不写图片二进制；只有“单页 HTML 导出物”会把图片转成 `data:image/png;base64,...` 内嵌进去。
+
+当前图片总量我看了一下：`docs/img` 8 张 PNG 合计约 `14MB`。Base64 后大约会到 `19MB`，加上 HTML、CSS、Leaflet JS，最终单文件大概 `20MB+`。对 MVP 可以接受。
+
+推荐实现方式：
+
+1. 新增按钮：`导出 HTML`
+2. 点击前执行完整校验，复用当前导出校验逻辑。
+3. 前端把当前 `project` 序列化。
+4. 前端逐个 fetch `scene.image.url` 对应的运行时图片 URL，转成 data URL。
+5. 生成一个完整 HTML 字符串，内嵌：
+   - `project` JSON
+   - `imageAssetMap`
+   - Leaflet CSS/JS
+   - 只读预览 CSS
+   - 只读预览 JS
+6. 下载为 `interactive-map.html`。
+7. 用户双击这个 HTML，就能离线打开并完成：
+   - 左侧 Scene 图片选择
+   - Leaflet 拖拽/缩放
+   - 点击热点跳转图片
+   - 回退
+   - 预览中不可编辑
+
+关键点是不要直接复用整个编辑器 React 页面，而是做一个轻量 viewer template。这样导出的 HTML 干净、稳定，不带编辑器、导入、保存、属性面板这些功能。
+
+需要注意的限制：
+- 单 HTML 会比原图总大小大约多 33%。
+- 如果以后图片很多或很大，单 HTML 会变慢，那时更适合导出 zip。
+- 当前只读预览只需要支持 `scene` action，所以导出 viewer 也只实现 `scene` 跳转即可。
+
+我建议下一步用 OpenSpec 新开一个 change，例如：`add-single-html-preview-export`，把它作为独立能力实现。
+
+---
+
+_**User (2026-05-08 14:39:17Z)**_
+
+把这个输出为一个单独的需求文档
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 14:39:25Z)**_
+
+我会把“单页 HTML 预览导出”拆成独立 PRD，放到 `docs/prd` 下，作为后续新 OpenSpec change 的输入文档。内容会按当前产品边界写：只读预览、`scene` 跳转、图片内嵌、离线单文件运行。
+
+_**Agent (gpt-5.5 2026-05-08 14:40:14Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
++# 单页 HTML 预览导出需求文档
++
++## 1. 背景
++
++当前 Leaflet 图片画布 MVP 已支持基于 `docs/img` 的编辑器、热点框选、`scene` 图片跳转、内置只读预览、`project.json` 保存/导入/导出。
++
++下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
++
++## 2. 目标
++
++实现“导出单页 HTML 预览”的能力：
++
++* 导出结果是一个独立 HTML 文件。
++* HTML 文件内嵌当前项目配置。
++* HTML 文件内嵌当前项目使用到的图片。
++* HTML 文件不依赖本地 `docs/img` 目录。
++* HTML 文件不依赖运行中的开发服务器。
++* HTML 文件打开后呈现只读预览体验。
++
++## 3. 非目标
++
++本阶段不做：
++
++* 导出 zip 包。
++* 独立 CMS 发布。
++* 多文件静态站点发布。
++* 在线图片托管。
++* 编辑器功能导出。
++* `panel` action 展示。
++* `url` action 跳转。
++* GSAP 或复杂动画编排。
++* 自动压缩图片。
++* 图片瓦片化。
++
++## 4. 用户场景
++
++### 场景 1：编辑者导出可分享预览
++
++1. 编辑者在编辑器中完成热点配置。
++2. 编辑者点击“导出 HTML”。
++3. 系统执行完整校验。
++4. 校验通过后下载 `interactive-map.html`。
++5. 编辑者把该 HTML 发给他人。
++6. 对方双击打开 HTML，即可查看只读交互地图。
++
++### 场景 2：离线演示
++
++1. 编辑者在本机导出单页 HTML。
++2. 把 HTML 拷贝到无开发环境的电脑。
++3. 打开 HTML 后仍能显示所有图片。
++4. 点击热点可在图片之间跳转。
++
++## 5. 功能需求
++
++### FR-001 导出入口
++
++编辑器顶部工具栏新增“导出 HTML”按钮。
++
++按钮行为：
++
++* 点击后执行完整业务校验。
++* 校验失败时不下载文件，并在当前校验区域展示错误。
++* 校验通过后生成并下载单页 HTML。
++
++### FR-002 导出文件命名
++
++默认下载文件名：
++
++```text
++interactive-map.html
++```
++
++后续可以扩展为使用项目标题生成文件名，但 MVP 固定文件名即可。
++
++### FR-003 图片内嵌
++
++导出时，系统需要把项目中每个 Scene 使用的图片转成 data URL，并写入 HTML。
++
++要求：
++
++* 图片以 `data:image/png;base64,...` 形式内嵌。
++* HTML 中不保留对 `/assets/docs-img/...` 的运行时依赖。
++* HTML 中不依赖 `docs/img` 相对路径加载图片。
++* 原始 `project.json` 保存逻辑不变，仍然不写图片二进制。
++
++### FR-004 项目配置内嵌
++
++导出 HTML 中需要内嵌当前项目配置。
++
++配置内容包括：
++
++* `schemaVersion`
++* `id`
++* `title`
++* `createdAt`
++* `updatedAt`
++* `startSceneId`
++* `scenes`
++* `anchors`
++* `region`
++* `style`
++* `scene action`
++
++导出 HTML 中可以把 `SceneImage.url` 映射到内嵌图片 data URL，但不应修改编辑器内当前项目状态。
++
++### FR-005 只读预览交互
++
++导出的 HTML 打开后，需要支持当前内置预览的核心交互：
++
++* 默认进入 `startSceneId`。
++* 左侧展示 Scene 图片列表。
++* 点击左侧 Scene 可直接切换图片。
++* 中间使用 Leaflet 显示图片画布。
++* 支持拖拽图片。
++* 支持滚轮缩放。
++* 支持双击缩放。
++* 支持点击热点执行 `scene` 图片跳转。
++* 支持回退到上一次跳转或手动选择图片前的位置。
++* 支持热点默认透明，鼠标悬停时显示可点击状态。
++
++### FR-006 只读限制
++
++导出的 HTML 不提供任何编辑能力：
++
++* 不显示属性面板。
++* 不允许新增热点。
++* 不允许拖动锚点。
++* 不允许删除锚点。
++* 不允许保存。
++* 不允许导入。
++* 不允许导出。
++
++### FR-007 action 支持范围
++
++单页 HTML MVP 只执行 `scene` action。
++
++行为：
++
++* `scene.targetSceneId` 有效时，切换到目标 Scene。
++* `scene.focusAnchorId` 有效时，切换后聚焦目标锚点。
++* 没有 `focusAnchorId` 时，目标图片默认 `fitBounds` 整图显示。
++
++兼容处理：
++
++* 历史 `panel` action 不执行。
++* 历史 `url` action 不执行。
++* 不支持的 action 不应导致页面崩溃。
++
++### FR-008 单文件运行
++
++导出的 HTML 必须可以通过以下方式运行：
++
++* 浏览器直接打开本地文件。
++* 无需启动 Node 服务。
++* 无需访问 `localhost`。
++* 无需额外图片文件。
++* 无需额外 `project.json` 文件。
++
++### FR-009 文件体积提示
++
++当前 `docs/img` 图片约 14MB。图片转 base64 后，单页 HTML 预计约 20MB 以上。
++
++MVP 可以接受该体积，但导出前应在产品设计上保留提示空间：
++
++* 当前导出会内嵌全部图片。
++* 图片越多，HTML 文件越大。
++* 大文件打开可能需要更长时间。
++
++实际提示 UI 可以后续补充，首版可先不做阻断。
++
++## 6. 数据流
++
++```text
++当前 project
++  ↓
++完整业务校验
++  ↓
++收集 project.scenes[*].image.url
++  ↓
++resolveImageUrl(url)
++  ↓
++fetch 图片 Blob
++  ↓
++Blob 转 data URL
++  ↓
++生成 imageDataUrlMap
++  ↓
++生成单页 HTML 字符串
++  ↓
++下载 interactive-map.html
++```
++
++导出 HTML 内部运行时：
++
++```text
++读取内嵌 project
++  ↓
++读取内嵌 imageDataUrlMap
++  ↓
++初始化只读 Viewer
++  ↓
++Leaflet 使用 data URL 渲染 ImageOverlay
++  ↓
++渲染透明热点区域
++  ↓
++执行 scene action / 回退 / Scene 列表切换
++```
++
++## 7. 技术方案建议
++
++### 方案选择
++
++推荐使用轻量 Viewer template，而不是把完整 React 编辑器打进 HTML。
++
++原因：
++
++* 导出文件只需要预览，不需要编辑器。
++* 可减少导出体积。
++* 可避免把导入、保存、属性面板等编辑逻辑暴露给观看者。
++* 可让导出 HTML 更稳定。
++
++### HTML 内容结构
++
++单页 HTML 建议包含：
++
++```html
++<!doctype html>
++<html lang="zh-CN">
++  <head>
++    <meta charset="utf-8" />
++    <meta name="viewport" content="width=device-width, initial-scale=1" />
++    <title>Leaflet 图片画布预览</title>
++    <style>
++      /* Leaflet CSS + Viewer CSS */
++    </style>
++  </head>
++  <body>
++    <div id="app"></div>
++    <script>
++      window.__PROJECT__ = {};
++      window.__IMAGE_DATA_URLS__ = {};
++    </script>
++    <script>
++      /* Leaflet JS + Viewer runtime */
++    </script>
++  </body>
++</html>
++```
++
++### Viewer runtime 职责
++
++Viewer runtime 只需要实现：
++
++* 渲染左侧 Scene 列表。
++* 初始化 Leaflet map。
++* 根据当前 Scene 渲染 `ImageOverlay`。
++* 根据当前 Scene 渲染热点矩形。
++* 点击热点执行 `scene` action。
++* 维护 preview history。
++* 执行回退。
++* 响应窗口 resize。
++
++## 8. 校验规则
++
++点击“导出 HTML”时复用当前完整校验：
++
++* Scene 必须覆盖 `docs/img` 当前全部图片。
++* 图片路径必须有效。
++* 坐标必须在图片范围内。
++* zoom 必须在允许范围内。
++* 热点区域必须在图片范围内。
++* `scene.targetSceneId` 必须存在。
++* `focusAnchorId` 如存在，必须属于目标 Scene。
++
++额外校验：
++
++* 每张图片必须能被 fetch 成功。
++* 每张图片必须能转成 data URL。
++* 任一图片转换失败时，不下载 HTML，并提示失败图片路径。
++
++## 9. 验收标准
++
++1. 编辑器顶部有“导出 HTML”入口。
++2. 校验失败时不会下载 HTML。
++3. 校验通过后下载 `interactive-map.html`。
++4. 断开本地开发服务器后，HTML 仍可打开。
++5. HTML 内所有图片都能显示。
++6. HTML 默认显示起始 Scene。
++7. HTML 左侧 Scene 列表可以切换任一图片。
++8. HTML 中热点默认透明，悬停时显示可点击状态。
++9. 点击热点可跳转目标 Scene。
++10. 跳转目标没有 `focusAnchorId` 时，目标图片整图显示。
++11. 跳转目标有 `focusAnchorId` 时，目标图片聚焦到指定锚点。
++12. 回退按钮可返回跳转或手动选图前的位置。
++13. HTML 中不出现编辑器属性面板。
++14. HTML 中不能新增、拖动、删除锚点。
++15. HTML 文件中不引用 `/assets/docs-img/...` 或 `docs/img/...` 加载图片。
++
++## 10. 风险与约束
++
++### 文件体积
++
++图片 base64 会带来约 33% 体积膨胀。当前图片合计约 14MB，单页 HTML 预计约 20MB 以上。
++
++处理策略：
++
++* MVP 接受该体积。
++* 后续如图片数量增多，改为 zip 导出。
++
++### 浏览器安全限制
++
++HTML 本地打开时不能依赖 fetch 本地文件，因此所有图片必须在导出时内嵌完成。
++
++### Leaflet 依赖
++
++如果导出 HTML 要完全离线运行，Leaflet JS 和 CSS 也需要内嵌或打包进 HTML，不能依赖 CDN。
++
++## 11. 后续扩展
++
++后续可以演进：
++
++* 导出 zip 包。
++* 导出带独立图片目录的静态站点。
++* 图片压缩选项。
++* 按需选择导出部分 Scene。
++* 支持 `panel` action。
++* 支持 `url` action。
++* 支持自定义 HTML 标题和品牌样式。
++* 支持生成分享页元信息。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:40:20Z)**_
+
+已新增独立需求文档：
+
+[单页 HTML 预览导出.md](/Users/logo/self_repo/imghotpod/docs/prd/单页%20HTML%20预览导出.md)
+
+内容覆盖了：
+- 单页 HTML 导出目标
+- 图片 base64 内嵌策略
+- 只读预览交互范围
+- `scene` action 支持边界
+- 数据流和技术方案
+- 校验规则
+- 验收标准
+- 文件体积和离线运行风险
+
+这个文档可以直接作为下一步 OpenSpec change 的输入。
+
+---
+
+_**User (2026-05-08 14:41:41Z)**_
+
+根据这个需求 docs/prd/单页 HTML 预览导出.md $openspec-explore
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 14:41:53Z)**_
+
+我会按 `openspec-explore` 进入探索模式：只分析和澄清，不写实现代码。先看当前 OpenSpec 状态、这份 PRD，以及现有预览/导出相关代码，判断这个需求在产品闭环、数据流和工程落点上是否完整。
+
+_**Agent (gpt-5.5 2026-05-08 14:41:53Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec list --json`</summary>
+```
+Chunk ID: b830bc
+Wall time: 1.0008 seconds
+Process running with session ID 26560
+Original token count: 4
+Output:
+{"changes":[]}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:41:53Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 6a7cd9
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1650
+Output:
+# 单页 HTML 预览导出需求文档
+
+## 1. 背景
+
+当前 Leaflet 图片画布 MVP 已支持基于 `docs/img` 的编辑器、热点框选、`scene` 图片跳转、内置只读预览、`project.json` 保存/导入/导出。
+
+下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
+
+## 2. 目标
+
+实现“导出单页 HTML 预览”的能力：
+
+* 导出结果是一个独立 HTML 文件。
+* HTML 文件内嵌当前项目配置。
+* HTML 文件内嵌当前项目使用到的图片。
+* HTML 文件不依赖本地 `docs/img` 目录。
+* HTML 文件不依赖运行中的开发服务器。
+* HTML 文件打开后呈现只读预览体验。
+
+## 3. 非目标
+
+本阶段不做：
+
+* 导出 zip 包。
+* 独立 CMS 发布。
+* 多文件静态站点发布。
+* 在线图片托管。
+* 编辑器功能导出。
+* `panel` action 展示。
+* `url` action 跳转。
+* GSAP 或复杂动画编排。
+* 自动压缩图片。
+* 图片瓦片化。
+
+## 4. 用户场景
+
+### 场景 1：编辑者导出可分享预览
+
+1. 编辑者在编辑器中完成热点配置。
+2. 编辑者点击“导出 HTML”。
+3. 系统执行完整校验。
+4. 校验通过后下载 `interactive-map.html`。
+5. 编辑者把该 HTML 发给他人。
+6. 对方双击打开 HTML，即可查看只读交互地图。
+
+### 场景 2：离线演示
+
+1. 编辑者在本机导出单页 HTML。
+2. 把 HTML 拷贝到无开发环境的电脑。
+3. 打开 HTML 后仍能显示所有图片。
+4. 点击热点可在图片之间跳转。
+
+## 5. 功能需求
+
+### FR-001 导出入口
+
+编辑器顶部工具栏新增“导出 HTML”按钮。
+
+按钮行为：
+
+* 点击后执行完整业务校验。
+* 校验失败时不下载文件，并在当前校验区域展示错误。
+* 校验通过后生成并下载单页 HTML。
+
+### FR-002 导出文件命名
+
+默认下载文件名：
+
+```text
+interactive-map.html
+```
+
+后续可以扩展为使用项目标题生成文件名，但 MVP 固定文件名即可。
+
+### FR-003 图片内嵌
+
+导出时，系统需要把项目中每个 Scene 使用的图片转成 data URL，并写入 HTML。
+
+要求：
+
+* 图片以 `data:image/png;base64,...` 形式内嵌。
+* HTML 中不保留对 `/assets/docs-img/...` 的运行时依赖。
+* HTML 中不依赖 `docs/img` 相对路径加载图片。
+* 原始 `project.json` 保存逻辑不变，仍然不写图片二进制。
+
+### FR-004 项目配置内嵌
+
+导出 HTML 中需要内嵌当前项目配置。
+
+配置内容包括：
+
+* `schemaVersion`
+* `id`
+* `title`
+* `createdAt`
+* `updatedAt`
+* `startSceneId`
+* `scenes`
+* `anchors`
+* `region`
+* `style`
+* `scene action`
+
+导出 HTML 中可以把 `SceneImage.url` 映射到内嵌图片 data URL，但不应修改编辑器内当前项目状态。
+
+### FR-005 只读预览交互
+
+导出的 HTML 打开后，需要支持当前内置预览的核心交互：
+
+* 默认进入 `startSceneId`。
+* 左侧展示 Scene 图片列表。
+* 点击左侧 Scene 可直接切换图片。
+* 中间使用 Leaflet 显示图片画布。
+* 支持拖拽图片。
+* 支持滚轮缩放。
+* 支持双击缩放。
+* 支持点击热点执行 `scene` 图片跳转。
+* 支持回退到上一次跳转或手动选择图片前的位置。
+* 支持热点默认透明，鼠标悬停时显示可点击状态。
+
+### FR-006 只读限制
+
+导出的 HTML 不提供任何编辑能力：
+
+* 不显示属性面板。
+* 不允许新增热点。
+* 不允许拖动锚点。
+* 不允许删除锚点。
+* 不允许保存。
+* 不允许导入。
+* 不允许导出。
+
+### FR-007 action 支持范围
+
+单页 HTML MVP 只执行 `scene` action。
+
+行为：
+
+* `scene.targetSceneId` 有效时，切换到目标 Scene。
+* `scene.focusAnchorId` 有效时，切换后聚焦目标锚点。
+* 没有 `focusAnchorId` 时，目标图片默认 `fitBounds` 整图显示。
+
+兼容处理：
+
+* 历史 `panel` action 不执行。
+* 历史 `url` action 不执行。
+* 不支持的 action 不应导致页面崩溃。
+
+### FR-008 单文件运行
+
+导出的 HTML 必须可以通过以下方式运行：
+
+* 浏览器直接打开本地文件。
+* 无需启动 Node 服务。
+* 无需访问 `localhost`。
+* 无需额外图片文件。
+* 无需额外 `project.json` 文件。
+
+### FR-009 文件体积提示
+
+当前 `docs/img` 图片约 14MB。图片转 base64 后，单页 HTML 预计约 20MB 以上。
+
+MVP 可以接受该体积，但导出前应在产品设计上保留提示空间：
+
+* 当前导出会内嵌全部图片。
+* 图片越多，HTML 文件越大。
+* 大文件打开可能需要更长时间。
+
+实际提示 UI 可以后续补充，首版可先不做阻断。
+
+## 6. 数据流
+
+```text
+�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:41:53Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '260,520p' docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 0defff
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 570
+Output:
+* 执行回退。
+* 响应窗口 resize。
+
+## 8. 校验规则
+
+点击“导出 HTML”时复用当前完整校验：
+
+* Scene 必须覆盖 `docs/img` 当前全部图片。
+* 图片路径必须有效。
+* 坐标必须在图片范围内。
+* zoom 必须在允许范围内。
+* 热点区域必须在图片范围内。
+* `scene.targetSceneId` 必须存在。
+* `focusAnchorId` 如存在，必须属于目标 Scene。
+
+额外校验：
+
+* 每张图片必须能被 fetch 成功。
+* 每张图片必须能转成 data URL。
+* 任一图片转换失败时，不下载 HTML，并提示失败图片路径。
+
+## 9. 验收标准
+
+1. 编辑器顶部有“导出 HTML”入口。
+2. 校验失败时不会下载 HTML。
+3. 校验通过后下载 `interactive-map.html`。
+4. 断开本地开发服务器后，HTML 仍可打开。
+5. HTML 内所有图片都能显示。
+6. HTML 默认显示起始 Scene。
+7. HTML 左侧 Scene 列表可以切换任一图片。
+8. HTML 中热点默认透明，悬停时显示可点击状态。
+9. 点击热点可跳转目标 Scene。
+10. 跳转目标没有 `focusAnchorId` 时，目标图片整图显示。
+11. 跳转目标有 `focusAnchorId` 时，目标图片聚焦到指定锚点。
+12. 回退按钮可返回跳转或手动选图前的位置。
+13. HTML 中不出现编辑器属性面板。
+14. HTML 中不能新增、拖动、删除锚点。
+15. HTML 文件中不引用 `/assets/docs-img/...` 或 `docs/img/...` 加载图片。
+
+## 10. 风险与约束
+
+### 文件体积
+
+图片 base64 会带来约 33% 体积膨胀。当前图片合计约 14MB，单页 HTML 预计约 20MB 以上。
+
+处理策略：
+
+* MVP 接受该体积。
+* 后续如图片数量增多，改为 zip 导出。
+
+### 浏览器安全限制
+
+HTML 本地打开时不能依赖 fetch 本地文件，因此所有图片必须在导出时内嵌完成。
+
+### Leaflet 依赖
+
+如果导出 HTML 要完全离线运行，Leaflet JS 和 CSS 也需要内嵌或打包进 HTML，不能依赖 CDN。
+
+## 11. 后续扩展
+
+后续可以演进：
+
+* 导出 zip 包。
+* 导出带独立图片目录的静态站点。
+* 图片压缩选项。
+* 按需选择导出部分 Scene。
+* 支持 `panel` action。
+* 支持 `url` action。
+* 支持自定义 HTML 标题和品牌样式。
+* 支持生成分享页元信息。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:41:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '180,560p' src/App.tsx && sed -n '1,220p' src/components/LeafletCanvas.tsx && sed -n '1,120p' src/lib/assetResolver.ts && sed -n '320,380p' src/lib/validation.ts`</summary>
+```
+Chunk ID: 793b0d
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 4720
+Output:
+    setViewRequest({
+      sceneId,
+      nonce: Date.now(),
+      type: "set",
+      view
+    });
+  }, []);
+
+  const handleSelectScene = useCallback((sceneId: string) => {
+    setSelectedSceneId(sceneId);
+    setSelectedAnchorId(undefined);
+    setPanel(undefined);
+  }, []);
+
+  const handlePreviewSelectScene = useCallback(
+    (sceneId: string) => {
+      if (!selectedScene || sceneId === selectedScene.id) {
+        return;
+      }
+
+      setPreviewHistory((history) => [
+        ...history,
+        {
+          sceneId: selectedScene.id,
+          anchorId: selectedAnchorId,
+          view: currentView
+        }
+      ]);
+      setSelectedSceneId(sceneId);
+      setSelectedAnchorId(undefined);
+      setPanel(undefined);
+      requestFitView(sceneId);
+    },
+    [currentView, requestFitView, selectedAnchorId, selectedScene]
+  );
+
+  const handleCanvasClick = useCallback(
+    () => {
+      if (!selectedScene || mode === "preview") {
+        return;
+      }
+
+      if (selectedTool === "select") {
+        setSelectedAnchorId(undefined);
+      }
+    },
+    [mode, selectedScene, selectedTool]
+  );
+
+  const handleHotspotCreate = useCallback(
+    (region: HotspotRegion) => {
+      if (!selectedScene || mode !== "edit") {
+        return;
+      }
+
+      const anchor = createHotspotAnchor(selectedScene, region, getNextSceneId(project, selectedScene.id));
+      setProjectDirty((current) => addAnchor(current, selectedScene.id, anchor));
+      setSelectedAnchorId(anchor.id);
+      setPanel(undefined);
+    },
+    [mode, project, selectedScene, setProjectDirty]
+  );
+
+  const handleAnchorMove = useCallback(
+    (anchor: Anchor, point: ImagePoint) => {
+      if (!selectedScene || mode !== "edit") {
+        return;
+      }
+
+      setProjectDirty((current) => updateAnchor(current, selectedScene.id, anchor.id, moveAnchorPatch(anchor, point, selectedScene)));
+      setSelectedAnchorId(anchor.id);
+    },
+    [mode, selectedScene, setProjectDirty]
+  );
+
+  const handleAnchorClick = useCallback(
+    (anchor: Anchor) => {
+      if (!selectedScene) {
+        return;
+      }
+
+      if (mode === "edit") {
+        setSelectedAnchorId(anchor.id);
+        setPanel(undefined);
+        return;
+      }
+
+      const effect = resolveActionEffect(anchor.action, anchor, project);
+      if (!effect || effect.type !== "scene") {
+        return;
+      }
+
+      setPreviewHistory((history) => [
+        ...history,
+        {
+          sceneId: selectedScene.id,
+          anchorId: anchor.id,
+          view: currentView
+        }
+      ]);
+      setSelectedSceneId(effect.targetSceneId);
+      setSelectedAnchorId(effect.focusAnchorId);
+      setPanel(undefined);
+      if (effect.focusAnchorId) {
+        requestFocus(effect.targetSceneId, effect.focusAnchorId);
+      } else {
+        requestFitView(effect.targetSceneId);
+      }
+    },
+    [currentView, mode, project, requestFitView, requestFocus, selectedScene]
+  );
+
+  const handlePreviewBack = useCallback(() => {
+    setPreviewHistory((history) => {
+      const previous = history.at(-1);
+      if (!previous) {
+        return history;
+      }
+
+      setSelectedSceneId(previous.sceneId);
+      setSelectedAnchorId(previous.anchorId);
+      setPanel(undefined);
+      if (previous.view) {
+        requestSetView(previous.sceneId, previous.view);
+      } else {
+        requestFitView(previous.sceneId);
+      }
+
+      return history.slice(0, -1);
+    });
+  }, [requestFitView, requestSetView]);
+
+  const handleAnchorChange = useCallback(
+    (patch: Partial<Anchor>) => {
+      if (!selectedScene || !selectedAnchor) {
+        return;
+      }
+
+      setProjectDirty((current) => updateAnchor(current, selectedScene.id, selectedAnchor.id, patch));
+    },
+    [selectedAnchor, selectedScene, setProjectDirty]
+  );
+
+  const handleDeleteAnchor = useCallback(() => {
+    if (!selectedScene || !selectedAnchor) {
+      return;
+    }
+
+    if (!window.confirm("删除当前锚点？")) {
+      return;
+    }
+
+    setProjectDirty((current) => deleteAnchor(current, selectedScene.id, selectedAnchor.id));
+    setSelectedAnchorId(undefined);
+    setPanel(undefined);
+  }, [selectedAnchor, selectedScene, setProjectDirty]);
+
+  const handleEnterPreview = useCallback(() => {
+    const issues = updateValidation(project, "complete");
+    if (issues.length > 0) {
+      return;
+    }
+
+    setPreviewReturnState({
+      sceneId: selectedScene?.id ?? project.startSceneId,
+      anchorId: selectedAnchorId
+    });
+    setMode("preview");
+    setSelectedTool("select");
+    setSelectedAnchorId(undefined);
+    setPreviewHistory([]);
+    setPanel(undefined);
+    requestFitView(selectedScene?.id ?? project.startSceneId);
+  }, [project, requestFitView, selectedAnchorId, selectedScene?.id, updateValidation]);
+
+  const handleLeavePreview = useCallback(() => {
+    setMode("edit");
+    if (previewReturnState) {
+      setSelectedSceneId(previewReturnState.sc
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:42:07Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: e80881
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:42:07Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `cat package.json`</summary>
+```
+Chunk ID: 30e64d
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 278
+Output:
+{
+  "name": "imghotpod",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "main": "server/index.ts",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "dev": "tsx server/index.ts",
+    "build": "npm run typecheck && vite build",
+    "preview": "NODE_ENV=production tsx server/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "leaflet": "^1.9.4",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/leaflet": "^1.9.21",
+    "@types/node": "^25.6.2",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "jsdom": "^29.1.1",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.11",
+    "vitest": "^4.1.5"
+  }
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:42:07Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '420,535p' src/components/LeafletCanvas.tsx && sed -n '360,420p' src/styles.css`</summary>
+```
+Chunk ID: ff1732
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1106
+Output:
+      map.off("mousedown", handleMouseDown);
+      map.off("mousemove", handleMouseMove);
+      map.off("mouseup", handleMouseUp);
+      clearDraft();
+    };
+  }, [mode, onCanvasClick, onHotspotCreate, scene, selectedTool]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const markerLayer = markerLayerRef.current;
+    if (!map || !markerLayer || !scene) {
+      return;
+    }
+
+    markerLayer.clearLayers();
+
+    for (const anchor of scene.anchors) {
+      if (mode === "preview" && !anchorVisibleInPreview(anchor, zoomLevel)) {
+        continue;
+      }
+
+      if (anchor.region) {
+        const rectangle = L.rectangle(regionToBounds(anchor.region), {
+          className: [
+            "hotspot-region",
+            anchor.id === selectedAnchorId ? "hotspot-region--selected" : "",
+            mode === "preview" ? "hotspot-region--preview" : ""
+          ]
+            .filter(Boolean)
+            .join(" "),
+          color: anchor.id === selectedAnchorId ? "#1f7a62" : sanitizeHexColor(anchor.style.color),
+          fillColor: sanitizeHexColor(anchor.style.color),
+          fillOpacity: mode === "preview" ? 0 : 0.12,
+          interactive: true,
+          opacity: mode === "preview" ? 0 : 1,
+          weight: anchor.id === selectedAnchorId ? 3 : 2
+        });
+
+        rectangle.on("mousedown", (event) => {
+          L.DomEvent.stopPropagation(event.originalEvent);
+        });
+
+        rectangle.on("click", (event) => {
+          L.DomEvent.stopPropagation(event.originalEvent);
+          onAnchorClick(anchor);
+        });
+
+        rectangle.addTo(markerLayer);
+      }
+
+      if (anchor.region && mode === "preview") {
+        continue;
+      }
+
+      const marker = L.marker(L.latLng(imagePointToLatLng(anchor)), {
+        draggable: mode === "edit",
+        icon: createAnchorIcon(anchor, anchor.id === selectedAnchorId),
+        keyboard: true,
+        title: anchor.title
+      });
+
+      marker.on("click", (event) => {
+        L.DomEvent.stopPropagation(event.originalEvent);
+        onAnchorClick(anchor);
+      });
+
+      if (mode === "edit") {
+        marker.on("dragend", () => {
+          const point = clampImagePoint(latLngToImagePoint(marker.getLatLng()), scene.image);
+          marker.setLatLng(L.latLng(imagePointToLatLng(point)));
+          onAnchorMove(anchor, point);
+        });
+      }
+
+      marker.addTo(markerLayer);
+    }
+  }, [mode, onAnchorClick, onAnchorMove, scene, selectedAnchorId, zoomLevel]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !scene || !focusRequest || focusRequest.sceneId !== scene.id) {
+      return;
+    }
+
+    const anchor = scene.anchors.find((item) => item.id === focusRequest.anchorId);
+    if (!anchor) {
+      return;
+    }
+
+    map.flyTo(L.latLng(imagePointToLatLng(anchor)), anchor.zoom ?? map.getZoom(), {
+      duration: 0.35
+    });
+  }, [focusRequest, scene]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !scene || !viewRequest || viewRequest.sceneId !== scene.id) {
+      return;
+    }
+
+    if (viewRequest.type === "fit") {
+      fitSceneBounds(map, scene, true);
+      return;
+    }
+
+    if (viewRequest.type === "set") {
+      map.setView(L.latLng(imagePointToLatLng(viewRequest.view)), viewRequest.view.zoom, {
+        animate: true,
+        duration: 0.3
+      });
+    }
+  }, [scene, viewRequest]);
+
+  return (
+    <div
+      ref={containerRef}
+
+.leaflet-canvas--drawing {
+  cursor: crosshair;
+}
+
+.anchor-marker-shell {
+  background: transparent;
+  border: 0;
+}
+
+.anchor-marker {
+  display: block;
+  width: var(--anchor-size);
+  height: var(--anchor-size);
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: var(--anchor-color);
+  box-shadow:
+    0 0 0 2px rgba(32, 35, 31, 0.28),
+    0 8px 18px rgba(32, 35, 31, 0.25);
+}
+
+.anchor-marker--selected {
+  box-shadow:
+    0 0 0 4px rgba(31, 122, 98, 0.28),
+    0 0 0 2px rgba(32, 35, 31, 0.35),
+    0 8px 18px rgba(32, 35, 31, 0.25);
+}
+
+.hotspot-region {
+  cursor: pointer;
+  transition:
+    fill-opacity 160ms ease,
+    stroke-width 160ms ease;
+}
+
+.hotspot-region:hover {
+  fill-opacity: 0.24;
+}
+
+.hotspot-region--preview {
+  cursor: default;
+  fill-opacity: 0;
+  stroke-opacity: 0;
+}
+
+.hotspot-region--preview:hover {
+  cursor: pointer;
+  fill-opacity: 0.14;
+  stroke-opacity: 0.65;
+}
+
+.hotspot-region--draft {
+  pointer-events: none;
+}
+
+.inspector-empty,
+.inspector-form,
+.validation-list {
+  padding: 14px;
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:42:44Z)**_
+
+已按 `$openspec-explore` 看完需求、当前代码和 OpenSpec 状态。当前没有 active changes，适合把这个需求作为新 change 进入 proposal。
+
+**结论**
+这个需求方向成立，而且和当前 MVP 很顺：它不是“发布完整站点”，而是把现有只读预览固化成一个离线可打开的单文件 Viewer。
+
+核心闭环可以这样理解：
+
+```text
+编辑器当前状态
+  │
+  ├─ project.json 配置
+  ├─ docs/img 图片资源
+  └─ 当前 preview 交互规则
+        │
+        ▼
+导出 HTML
+  │
+  ├─ 内嵌 project
+  ├─ 内嵌图片 data URL
+  ├─ 内嵌 Leaflet CSS/JS
+  └─ 内嵌轻量 Viewer runtime
+        │
+        ▼
+interactive-map.html
+  │
+  └─ 双击打开即可预览、选图、点击热点跳转、回退
+```
+
+**需求完整性判断**
+整体 PRD 已经比较完整，主链路闭合：
+
+- 导出入口有了。
+- 校验规则有了。
+- 图片内嵌策略有了。
+- 单文件离线运行目标明确。
+- 预览交互范围明确，只做 `scene` action。
+- 文件体积风险也有说明。
+
+我看到几个需要在正式 OpenSpec proposal/spec 里进一步钉住的点。
+
+**1. Viewer runtime 的来源要明确**
+PRD 说“轻量 Viewer template”，这是对的。实现上建议不要复制完整 React 编辑器，也不要依赖现有 `LeafletCanvas` React 组件。
+
+更稳的边界是：
+
+```text
+Editor App
+  ├─ 导出 project
+  ├─ 读取图片为 data URL
+  └─ 调用 generateStandaloneHtml(...)
+
+Standalone Viewer
+  ├─ 原生 DOM
+  ├─ Leaflet
+  ├─ Scene list
+  ├─ ImageOverlay
+  ├─ Hotspot rectangles
+  └─ Preview history
+```
+
+这样导出的 HTML 不带编辑器状态、不带 React、不带保存/导入/属性面板，文件更干净。
+
+**2. 必须明确 Leaflet 也要内嵌**
+离线单文件如果引用 CDN，就不是真正单文件。PRD 已提到这一点，OpenSpec 里要写成 MUST：
+
+- HTML MUST NOT load Leaflet JS/CSS from CDN.
+- HTML MUST inline or embed required Leaflet JS/CSS.
+- HTML MUST work with `file://`.
+
+**3. project JSON 是否允许出现原始图片路径**
+建议这样定义：导出的 HTML 里可以保留 `project.scenes[*].image.url = "docs/img/..."` 作为逻辑 key，但运行时图片加载 MUST 走 `imageDataUrlMap[scene.image.url]`。
+
+也就是：
+
+```js
+project.scene.image.url = "docs/img/a.png"
+
+imageDataUrlMap = {
+  "docs/img/a.png": "data:image/png;base64,..."
+}
+```
+
+这样有两个好处：
+- 不破坏现有 project 数据模型。
+- Viewer resolver 很简单。
+
+验收标准可以调整成：HTML 运行时不得通过 `/assets/docs-img/...` 或 `docs/img/...` 发起图片请求，而不是要求字符串完全不出现。
+
+**4. 需要补安全边界**
+因为 HTML 会展示 project 里的 `title/name/anchor.title`，导出 Viewer 不能用不受控 `innerHTML` 写文本。
+
+建议 OpenSpec 增加：
+
+- Viewer MUST render project text with `textContent` or equivalent escaping.
+- Viewer MUST safely serialize embedded JSON and prevent `</script>` breaking out.
+
+这点很关键，因为单页 HTML 会内嵌 JSON。如果项目标题里有 `</script>`，简单字符串拼接会出问题。
+
+**5. 导出失败的错误状态要更具体**
+PRD 说图片 fetch/data URL 失败不下载 HTML。可以再明确错误放在哪里：
+
+- 复用 `validationErrors` 显示。
+- 错误 code 建议：`html_export.image_fetch_failed`、`html_export.image_encode_failed`、`html_export.leaflet_asset_missing`。
+- 失败时不改变 `dirty`，不影响现有项目。
+
+**6. 文件体积可以接受，但要避免 UI 卡死**
+当前图片约 14MB，base64 后 19MB 左右，加脚本 CSS 约 20MB+。可以接受。
+
+但导出时最好有一个导出中状态，否则用户点击后可能以为没反应。首版可以不做进度条，但建议至少有：
+
+- exportingHtml boolean
+- 按钮 disabled
+- 文案“正在生成 HTML…”
+
+这不是必需，但体验上很值得纳入任务。
+
+**建议的 OpenSpec change**
+可以命名：
+
+```text
+add-single-html-preview-export
+```
+
+建议 capability 可以叫：
+
+```text
+single-html-preview-export
+```
+
+或者作为现有 capability `leaflet-image-canvas` 的增量需求也可以。因为这是对当前画布能力的导出扩展，我更倾向于直接修改 `leaflet-image-canvas` spec，新增 Requirement: `导出单页 HTML 预览`。
+
+**建议新增 Requirement 摘要**
+```text
+Requirement: 导出单页 HTML 预览
+
+系统 SHALL 支持将当前通过完整校验的项目导出为单个可离线打开的 HTML 文件。
+```
+
+核心场景：
+- 导出前完整校验
+- 内嵌 project 和图片 data URL
+- 内嵌 Leaflet runtime
+- 离线打开 HTML
+- 只读 Scene 列表选择
+- 点击热点执行 scene action
+- 回退历史
+- 不执行 panel/url
+- 不暴露编辑能力
+- 安全序列化和文本转义
+
+**开放问题**
+我觉得只剩 2 个需要你定一下：
+
+1. 导出 HTML 按钮是一直显示，还是只在编辑模式显示？
+   我的建议：只在编辑模式显示，和“导出 project.json”放一起。
+
+2. 导出的 HTML 是否需要显示项目标题和 Scene 数量这些顶部信息？
+   我的建议：需要一个很轻的顶部栏：标题、当前 Scene、回退按钮。不要放编辑器工具栏。
+
+如果你认可这个方向，下一步就可以用 `$openspec-propose` 基于 `docs/prd/单页 HTML 预览导出.md` 创建 change。
+
+---
+
+_**User (2026-05-08 14:46:23Z)**_
+
+2. 必须明确 Leaflet 也要内嵌
+    1. 可以使用cdn加载 Leaflet组件
+ 3. project JSON 是否允许出现原始图片路径
+    1. 修改为基于图片的base64的位置进行定位
+ 4. 导出失败的错误状态要更具体
+    1. 失败时不改变 dirty，不影响现有项目
+ 5. . 文件体积可以接受，但要避免 UI 卡死
+    1. 在生成 HTML…
+ 6.  导出 HTML 按钮是一直显示，还是只在编辑模式显示？
+     1.  在预览页面上显示
+ 7.  导出的 HTML 是否需要显示项目标题和 Scene 数量这些顶部信息？
+     1.  是的 需要
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 14:46:47Z)**_
+
+这些决策基本把范围定住了。我整理成更新后的探索结论：
+
+**已确认的产品边界**
+```text
+导出入口：预览页面显示“导出 HTML”
+导出结果：单个 .html 文件
+图片策略：导出 HTML 内直接使用 base64 图片
+Leaflet 策略：允许 CDN 加载 Leaflet
+预览 UI：需要顶部信息栏，显示项目标题、Scene 数量等
+导出状态：生成中显示“生成 HTML…”
+失败处理：不改变 dirty，不影响当前项目
+```
+
+**一个关键取舍**
+你现在允许 CDN 加载 Leaflet，这意味着“单个 HTML”仍然成立，但它不是“完全离线”。更准确的目标应改成：
+
+```text
+单文件 HTML 交付物
+  ├─ 图片内嵌 base64，可脱离 docs/img
+  ├─ project 内嵌
+  └─ Leaflet 从 CDN 加载
+```
+
+所以 PRD 里原来的“无需网络、完全离线”需要改成：
+
+> HTML 不依赖本地开发服务器、不依赖 docs/img、不依赖额外图片文件；但需要联网加载 Leaflet CDN。后续可扩展为完全离线版本，把 Leaflet JS/CSS 也内嵌。
+
+**关于 base64 图片定位**
+你说“修改为基于图片的 base64 的位置进行定位”，我理解为导出 HTML 内不再保留 `docs/img/...` 作为图片加载 key，而是导出时把 Scene 的图片地址改成 base64：
+
+```json
+{
+  "image": {
+    "url": "data:image/png;base64,...",
+    "width": 1672,
+    "height": 941
+  }
+}
+```
+
+坐标系统不变，仍然是图片像素坐标：
+
+```text
+anchor.x / anchor.y / region.x / region.y
+仍然基于 image.width / image.height 定位
+```
+
+也就是说，“图片 URL 变成 base64”，但热点坐标不用改。
+
+**更新后的数据流**
+```text
+预览页面点击“导出 HTML”
+  ↓
+完整校验 project
+  ↓
+显示“生成 HTML…”
+  ↓
+复制当前 project
+  ↓
+逐张图片 fetch Blob
+  ↓
+Blob 转 data URL
+  ↓
+把 exportedProject.scenes[*].image.url 替换为 data URL
+  ↓
+生成 HTML
+  ↓
+下载 interactive-map.html
+```
+
+**导出的 HTML 页面结构**
+```text
+┌──────────────────────────────────────────────┐
+│ 项目标题 · 8 Scenes · 当前 Scene · 回退        │
+├──────────────┬───────────────────────────────┤
+│ Scene 列表    │ Leaflet 预览画布               │
+│ 缩略图/名称    │ base64 ImageOverlay + 热点      │
+└──────────────┴───────────────────────────────┘
+```
+
+**需要写进 PRD / OpenSpec 的变更点**
+- Leaflet 可以从 CDN 加载，不要求完全离线。
+- HTML 必须内嵌图片 base64，不依赖 `docs/img` 或 `/assets/docs-img`。
+- 导出时可生成一个专用于 HTML 的 `exportedProject`，其中 `SceneImage.url` 替换为 data URL。
+- 导出失败不改变 `dirty`、不修改当前 `project`。
+- 导出期间按钮显示“生成 HTML…”并禁用重复点击。
+- “导出 HTML”入口在预览页面显示。
+- 导出 HTML 顶部展示项目标题、Scene 数量、当前 Scene 和回退按钮。
+
+这个方向已经足够清晰，可以更新 `docs/prd/单页 HTML 预览导出.md`，然后再进入 `$openspec-propose`。
+
+---
+
+_**User (2026-05-08 14:49:01Z)**_
+
+先更新 docs/prd/单页 HTML 预览导出.md，
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 14:49:05Z)**_
+
+我会只更新这份 PRD，不动实现代码；重点把刚确认的产品决策写进去：预览页导出入口、Leaflet CDN、图片 URL 替换为 base64、生成中状态、失败不影响 dirty、顶部信息栏。
+
+_**Agent (gpt-5.5 2026-05-08 14:49:07Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' docs/prd/单页\ HTML\ 预览导出.md && sed -n '260,520p' docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 471d45
+Wall time: 0.0001 seconds
+Process exited with code 0
+Original token count: 2219
+Output:
+# 单页 HTML 预览导出需求文档
+
+## 1. 背景
+
+当前 Leaflet 图片画布 MVP 已支持基于 `docs/img` 的编辑器、热点框选、`scene` 图片跳转、内置只读预览、`project.json` 保存/导入/导出。
+
+下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
+
+## 2. 目标
+
+实现“导出单页 HTML 预览”的能力：
+
+* 导出结果是一个独立 HTML 文件。
+* HTML 文件内嵌当前项目配置。
+* HTML 文件内嵌当前项目使用到的图片。
+* HTML 文件不依赖本地 `docs/img` 目录。
+* HTML 文件不依赖运行中的开发服务器。
+* HTML 文件打开后呈现只读预览体验。
+
+## 3. 非目标
+
+本阶段不做：
+
+* 导出 zip 包。
+* 独立 CMS 发布。
+* 多文件静态站点发布。
+* 在线图片托管。
+* 编辑器功能导出。
+* `panel` action 展示。
+* `url` action 跳转。
+* GSAP 或复杂动画编排。
+* 自动压缩图片。
+* 图片瓦片化。
+
+## 4. 用户场景
+
+### 场景 1：编辑者导出可分享预览
+
+1. 编辑者在编辑器中完成热点配置。
+2. 编辑者点击“导出 HTML”。
+3. 系统执行完整校验。
+4. 校验通过后下载 `interactive-map.html`。
+5. 编辑者把该 HTML 发给他人。
+6. 对方双击打开 HTML，即可查看只读交互地图。
+
+### 场景 2：离线演示
+
+1. 编辑者在本机导出单页 HTML。
+2. 把 HTML 拷贝到无开发环境的电脑。
+3. 打开 HTML 后仍能显示所有图片。
+4. 点击热点可在图片之间跳转。
+
+## 5. 功能需求
+
+### FR-001 导出入口
+
+编辑器顶部工具栏新增“导出 HTML”按钮。
+
+按钮行为：
+
+* 点击后执行完整业务校验。
+* 校验失败时不下载文件，并在当前校验区域展示错误。
+* 校验通过后生成并下载单页 HTML。
+
+### FR-002 导出文件命名
+
+默认下载文件名：
+
+```text
+interactive-map.html
+```
+
+后续可以扩展为使用项目标题生成文件名，但 MVP 固定文件名即可。
+
+### FR-003 图片内嵌
+
+导出时，系统需要把项目中每个 Scene 使用的图片转成 data URL，并写入 HTML。
+
+要求：
+
+* 图片以 `data:image/png;base64,...` 形式内嵌。
+* HTML 中不保留对 `/assets/docs-img/...` 的运行时依赖。
+* HTML 中不依赖 `docs/img` 相对路径加载图片。
+* 原始 `project.json` 保存逻辑不变，仍然不写图片二进制。
+
+### FR-004 项目配置内嵌
+
+导出 HTML 中需要内嵌当前项目配置。
+
+配置内容包括：
+
+* `schemaVersion`
+* `id`
+* `title`
+* `createdAt`
+* `updatedAt`
+* `startSceneId`
+* `scenes`
+* `anchors`
+* `region`
+* `style`
+* `scene action`
+
+导出 HTML 中可以把 `SceneImage.url` 映射到内嵌图片 data URL，但不应修改编辑器内当前项目状态。
+
+### FR-005 只读预览交互
+
+导出的 HTML 打开后，需要支持当前内置预览的核心交互：
+
+* 默认进入 `startSceneId`。
+* 左侧展示 Scene 图片列表。
+* 点击左侧 Scene 可直接切换图片。
+* 中间使用 Leaflet 显示图片画布。
+* 支持拖拽图片。
+* 支持滚轮缩放。
+* 支持双击缩放。
+* 支持点击热点执行 `scene` 图片跳转。
+* 支持回退到上一次跳转或手动选择图片前的位置。
+* 支持热点默认透明，鼠标悬停时显示可点击状态。
+
+### FR-006 只读限制
+
+导出的 HTML 不提供任何编辑能力：
+
+* 不显示属性面板。
+* 不允许新增热点。
+* 不允许拖动锚点。
+* 不允许删除锚点。
+* 不允许保存。
+* 不允许导入。
+* 不允许导出。
+
+### FR-007 action 支持范围
+
+单页 HTML MVP 只执行 `scene` action。
+
+行为：
+
+* `scene.targetSceneId` 有效时，切换到目标 Scene。
+* `scene.focusAnchorId` 有效时，切换后聚焦目标锚点。
+* 没有 `focusAnchorId` 时，目标图片默认 `fitBounds` 整图显示。
+
+兼容处理：
+
+* 历史 `panel` action 不执行。
+* 历史 `url` action 不执行。
+* 不支持的 action 不应导致页面崩溃。
+
+### FR-008 单文件运行
+
+导出的 HTML 必须可以通过以下方式运行：
+
+* 浏览器直接打开本地文件。
+* 无需启动 Node 服务。
+* 无需访问 `localhost`。
+* 无需额外图片文件。
+* 无需额外 `project.json` 文件。
+
+### FR-009 文件体积提示
+
+当前 `docs/img` 图片约 14MB。图片转 base64 后，单页 HTML 预计约 20MB 以上。
+
+MVP 可以接受该体积，但导出前应在产品设计上保留提示空间：
+
+* 当前导出会内嵌全部图片。
+* 图片越多，HTML 文件越大。
+* 大文件打开可能需要更长时间。
+
+实际提示 UI 可以后续补充，首版可先不做阻断。
+
+## 6. 数据流
+
+```text
+�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:49:53Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+-下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
++下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户在预览页点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
++
++本阶段导出的 HTML 需要内嵌项目和图片数据，但允许通过 CDN 加载 Leaflet JS/CSS。因此它是“单文件 HTML 交付物”，不依赖本地项目目录和开发服务器；但不是完全离线交付物。
+@@
+ * HTML 文件内嵌当前项目配置。
+ * HTML 文件内嵌当前项目使用到的图片。
+ * HTML 文件不依赖本地 `docs/img` 目录。
+ * HTML 文件不依赖运行中的开发服务器。
++* HTML 文件允许通过 CDN 加载 Leaflet。
+ * HTML 文件打开后呈现只读预览体验。
+@@
+ * 编辑器功能导出。
++* Leaflet JS/CSS 离线内嵌。
+ * `panel` action 展示。
+@@
+-### 场景 2：离线演示
++### 场景 2：脱离开发环境演示
+ 
+ 1. 编辑者在本机导出单页 HTML。
+ 2. 把 HTML 拷贝到无开发环境的电脑。
+-3. 打开 HTML 后仍能显示所有图片。
+-4. 点击热点可在图片之间跳转。
++3. 电脑可访问 Leaflet CDN。
++4. 打开 HTML 后仍能显示所有图片。
++5. 点击热点可在图片之间跳转。
+@@
+-编辑器顶部工具栏新增“导出 HTML”按钮。
++预览页面顶部工具栏新增“导出 HTML”按钮。
+ 
+ 按钮行为：
+ 
+ * 点击后执行完整业务校验。
+ * 校验失败时不下载文件，并在当前校验区域展示错误。
++* 生成过程中按钮显示“生成 HTML...”并禁用重复点击。
+ * 校验通过后生成并下载单页 HTML。
++* 导出成功或失败都不应切换当前编辑器模式。
+@@
+-导出 HTML 中可以把 `SceneImage.url` 映射到内嵌图片 data URL，但不应修改编辑器内当前项目状态。
++导出 HTML 时，系统应生成一个只用于 HTML 的 `exportedProject`：
++
++* `exportedProject` 基于当前项目深拷贝生成。
++* `exportedProject.scenes[*].image.url` 替换为对应图片的 data URL。
++* `exportedProject` 不回写到编辑器状态。
++* 当前编辑器内的 `project` 和保存/导出的 `project.json` 仍然保留原始 `docs/img/...` 图片路径。
++* 导出失败时不改变 `dirty`，不修改当前项目，也不影响继续编辑或预览。
+@@
+ * 默认进入 `startSceneId`。
++* 顶部展示项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+ * 左侧展示 Scene 图片列表。
+@@
+ ### FR-008 单文件运行
+ 
+-导出的 HTML 必须可以通过以下方式运行：
++导出的 HTML 必须可以通过以下方式运行：
+ 
+ * 浏览器直接打开本地文件。
+ * 无需启动 Node 服务。
+ * 无需访问 `localhost`。
+ * 无需额外图片文件。
+ * 无需额外 `project.json` 文件。
++* 需要网络访问 Leaflet CDN。
++
++如果无法访问 CDN，HTML 可以显示加载失败提示；完全离线版本放入后续扩展。
+@@
+ 当前 `docs/img` 图片约 14MB。图片转 base64 后，单页 HTML 预计约 20MB 以上。
+@@
+ 实际提示 UI 可以后续补充，首版可先不做阻断。
++
++### FR-010 导出失败处理
++
++导出失败时：
++
++* 不下载 HTML。
++* 不改变 `dirty`。
++* 不修改当前项目数据。
++* 不退出预览模式。
++* 不清空预览历史。
++* 在现有校验 / 状态区域展示失败原因。
++
++建议错误类型：
++
++* 图片 fetch 失败。
++* 图片 Blob 转 data URL 失败。
++* HTML 生成失败。
++* CDN 版本配置缺失。
+@@
+ fetch 图片 Blob
+   ↓
+ Blob 转 data URL
+   ↓
+-生成 imageDataUrlMap
++深拷贝 project 为 exportedProject
++  ↓
++将 exportedProject.scenes[*].image.url 替换为 data URL
+   ↓
+ 生成单页 HTML 字符串
+   ↓
+ 下载 interactive-map.html
+@@
+-读取内嵌 project
+-  ↓
+-读取内嵌 imageDataUrlMap
++读取内嵌 exportedProject
+   ↓
+ 初始化只读 Viewer
+   ↓
+-Leaflet 使用 data URL 渲染 ImageOverlay
++Leaflet 使用 SceneImage.url 中的 data URL 渲染 ImageOverlay
+@@
+ 单页 HTML 建议包含：
+@@
+     <style>
+-      /* Leaflet CSS + Viewer CSS */
++      /* Viewer CSS */
+     </style>
++    <link
++      rel="stylesheet"
++      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
++    />
+   </head>
+   <body>
+     <div id="app"></div>
+     <script>
+-      window.__PROJECT__ = {};
+-      window.__IMAGE_DATA_URLS__ = {};
++      window.__PROJECT__ = {};
+     </script>
++    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+     <script>
+-      /* Leaflet JS + Viewer runtime */
++      /* Viewer runtime */
+     </script>
+   </body>
+ </html>
+ ```
+@@
+ * 渲染左侧 Scene 列表。
++* 渲染顶部项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+ * 初始化 Leaflet map。
+@@
+ * 执行回退。
+-* 执行回退。
+ * 响应窗口 resize。
+@@
+ * 每张图片必须能被 fetch 成功。
+ * 每张图片必须能转成 data URL。
+ * 任一图片转换失败时，不下载 HTML，并提示失败图片路径。
++* 导出失败不能改变 `dirty` 或当前项目状态。
+@@
+-1. 编辑器顶部有“导出 HTML”入口。
++1. 预览页面顶部有“导出 HTML”入口。
+ 2. 校验失败时不会下载 HTML。
+-3. 校验通过后下载 `interactive-map.html`。
++3. 生成过程中按钮显示“生成 HTML...”并禁用重复点击。
++4. 校验通过后下载 `interactive-map.html`。
++5. 导出失败时不改变 `dirty`，不修改当前项目，不退出预览模式。
+-4. 断开本地开发服务器后，HTML 仍可打开。
+-5. HTML 内所有图片都能显示。
+-6. HTML 默认显示起始 Scene。
+-7. HTML 左侧 Scene 列表可以切换任一图片。
+-8. HTML 中热点默认透明，悬停时显示可点击状态。
+-9. 点击热点可跳转目标 Scene。
+-10. 跳转目标没有 `focusAnchorId` 时，目标图片整图显示。
+-11. 跳转目标有 `focusAnchorId` 时，目标图片聚焦到指定锚点。
+-12. 回退按钮可返回跳转或手动选图前的位置。
+-13. HTML 中不出现编辑器属性面板。
+-14. HTML 中不能新增、拖动、删除锚点。
+-15. HTML 文件中不引用 `/assets/docs-img/...` 或 `docs/img/...` 加载图片。
++6. 断开本地开发服务器后，HTML 仍可打开。
++7. HTML 可通过 CDN 加载 Leaflet。
++8. HTML 内所有图片都能显示。
++9. HTML 顶部显示项目标题、Scene 总数、当前 Scene 名称和回退按钮。
++10. HTML 默认显示起始 Scene。
++11. HTML 左侧 Scene 列表可以切换任一图片。
++12. HTML 中热点默认透明，悬停时显示可点击状态。
++13. 点击热点可跳转目标 Scene。
++14. 跳转目标没有 `focusAnchorId` 时，目标图片整图显示。
++15. 跳转目标有 `focusAnchorId` 时，目标图片聚焦到指定锚点。
++16. 回退按钮可返回跳转或手动选图前的位置。
++17. HTML 中不出现编辑器属性面板。
++18. HTML 中不能新增、拖动、删除锚点。
++19. HTML 内嵌的 `project.scenes[*].image.url` 为 data URL。
++20. HTML 运行时不通过 `/assets/docs-img/...` 或 `docs/img/...` 加载图片。
+@@
+-HTML 本地打开时不能依赖 fetch 本地文件，因此所有图片必须在导出时内嵌完成。
++HTML 本地打开时不能依赖 fetch 本地图片文件，因此所有图片必须在导出时内嵌完成。
+@@
+-如果导出 HTML 要完全离线运行，Leaflet JS 和 CSS 也需要内嵌或打包进 HTML，不能依赖 CDN。
++本阶段允许通过 CDN 加载 Leaflet JS 和 CSS。因此：
++
++* 导出 HTML 不依赖本地服务器和图片文件。
++* 导出 HTML 需要网络访问 CDN。
++* 如果需要完全离线运行，后续再把 Leaflet JS/CSS 内嵌或打包进 HTML。
+@@
+ * 导出 zip 包。
+ * 导出带独立图片目录的静态站点。
++* 完全离线版本，内嵌 Leaflet JS/CSS。
+ * 图片压缩选项。
+```
+
+
+```
+apply_patch verification failed: Failed to find expected lines in /Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md:
+* 执行回退。
+* 执行回退。
+* 响应窗口 resize。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:49:58Z)**_
+
+刚才一次性补丁因为文档里重复行上下文匹配不稳失败了。我会分段更新，避免误改。
+
+_**Agent (gpt-5.5 2026-05-08 14:50:05Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+-下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
++下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户在预览页点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
++
++本阶段导出的 HTML 需要内嵌项目和图片数据，但允许通过 CDN 加载 Leaflet JS/CSS。因此它是“单文件 HTML 交付物”，不依赖本地项目目录和开发服务器；但不是完全离线交付物。
+@@
+ * HTML 文件内嵌当前项目使用到的图片。
+ * HTML 文件不依赖本地 `docs/img` 目录。
+ * HTML 文件不依赖运行中的开发服务器。
++* HTML 文件允许通过 CDN 加载 Leaflet。
+ * HTML 文件打开后呈现只读预览体验。
+@@
+ * 在线图片托管。
+ * 编辑器功能导出。
++* Leaflet JS/CSS 离线内嵌。
+ * `panel` action 展示。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:50:12Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+-### 场景 2：离线演示
++### 场景 2：脱离开发环境演示
+ 
+ 1. 编辑者在本机导出单页 HTML。
+ 2. 把 HTML 拷贝到无开发环境的电脑。
+-3. 打开 HTML 后仍能显示所有图片。
+-4. 点击热点可在图片之间跳转。
++3. 电脑可访问 Leaflet CDN。
++4. 打开 HTML 后仍能显示所有图片。
++5. 点击热点可在图片之间跳转。
+@@
+-编辑器顶部工具栏新增“导出 HTML”按钮。
++预览页面顶部工具栏新增“导出 HTML”按钮。
+@@
+ * 点击后执行完整业务校验。
+ * 校验失败时不下载文件，并在当前校验区域展示错误。
++* 生成过程中按钮显示“生成 HTML...”并禁用重复点击。
+ * 校验通过后生成并下载单页 HTML。
++* 导出成功或失败都不应切换当前编辑器模式。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:50:19Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+-导出 HTML 中可以把 `SceneImage.url` 映射到内嵌图片 data URL，但不应修改编辑器内当前项目状态。
++导出 HTML 时，系统应生成一个只用于 HTML 的 `exportedProject`：
++
++* `exportedProject` 基于当前项目深拷贝生成。
++* `exportedProject.scenes[*].image.url` 替换为对应图片的 data URL。
++* `exportedProject` 不回写到编辑器状态。
++* 当前编辑器内的 `project` 和保存/导出的 `project.json` 仍然保留原始 `docs/img/...` 图片路径。
++* 导出失败时不改变 `dirty`，不修改当前项目，也不影响继续编辑或预览。
+@@
+ * 默认进入 `startSceneId`。
++* 顶部展示项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+ * 左侧展示 Scene 图片列表。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:50:27Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+ * 无需访问 `localhost`。
+ * 无需额外图片文件。
+ * 无需额外 `project.json` 文件。
++* 需要网络访问 Leaflet CDN。
++
++如果无法访问 CDN，HTML 可以显示加载失败提示；完全离线版本放入后续扩展。
+@@
+ 实际提示 UI 可以后续补充，首版可先不做阻断。
++
++### FR-010 导出失败处理
++
++导出失败时：
++
++* 不下载 HTML。
++* 不改变 `dirty`。
++* 不修改当前项目数据。
++* 不退出预览模式。
++* 不清空预览历史。
++* 在现有校验 / 状态区域展示失败原因。
++
++建议错误类型：
++
++* 图片 fetch 失败。
++* 图片 Blob 转 data URL 失败。
++* HTML 生成失败。
++* CDN 版本配置缺失。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:50:34Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+ fetch 图片 Blob
+   ↓
+ Blob 转 data URL
+   ↓
+-生成 imageDataUrlMap
++深拷贝 project 为 exportedProject
++  ↓
++将 exportedProject.scenes[*].image.url 替换为 data URL
+   ↓
+ 生成单页 HTML 字符串
+@@
+-读取内嵌 project
+-  ↓
+-读取内嵌 imageDataUrlMap
++读取内嵌 exportedProject
+   ↓
+ 初始化只读 Viewer
+   ↓
+-Leaflet 使用 data URL 渲染 ImageOverlay
++Leaflet 使用 SceneImage.url 中的 data URL 渲染 ImageOverlay
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:50:41Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+     <title>Leaflet 图片画布预览</title>
+     <style>
+-      /* Leaflet CSS + Viewer CSS */
++      /* Viewer CSS */
+     </style>
++    <link
++      rel="stylesheet"
++      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
++    />
+   </head>
+   <body>
+     <div id="app"></div>
+     <script>
+       window.__PROJECT__ = {};
+-      window.__IMAGE_DATA_URLS__ = {};
+     </script>
++    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+     <script>
+-      /* Leaflet JS + Viewer runtime */
++      /* Viewer runtime */
+     </script>
+@@
+ * 渲染左侧 Scene 列表。
++* 渲染顶部项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+ * 初始化 Leaflet map。
+@@
+-* 执行回退。
+ * 执行回退。
+ * 响应窗口 resize。
+```
+
+
+```
+apply_patch verification failed: Failed to find expected lines in /Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md:
+* 执行回退。
+* 执行回退。
+* 响应窗口 resize。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:50:45Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '160,235p' docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 98338d
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 429
+Output:
+* 历史 `url` action 不执行。
+* 不支持的 action 不应导致页面崩溃。
+
+### FR-008 单文件运行
+
+导出的 HTML 必须可以通过以下方式运行：
+
+* 浏览器直接打开本地文件。
+* 无需启动 Node 服务。
+* 无需访问 `localhost`。
+* 无需额外图片文件。
+* 无需额外 `project.json` 文件。
+* 需要网络访问 Leaflet CDN。
+
+如果无法访问 CDN，HTML 可以显示加载失败提示；完全离线版本放入后续扩展。
+
+### FR-009 文件体积提示
+
+当前 `docs/img` 图片约 14MB。图片转 base64 后，单页 HTML 预计约 20MB 以上。
+
+MVP 可以接受该体积，但导出前应在产品设计上保留提示空间：
+
+* 当前导出会内嵌全部图片。
+* 图片越多，HTML 文件越大。
+* 大文件打开可能需要更长时间。
+
+实际提示 UI 可以后续补充，首版可先不做阻断。
+
+### FR-010 导出失败处理
+
+导出失败时：
+
+* 不下载 HTML。
+* 不改变 `dirty`。
+* 不修改当前项目数据。
+* 不退出预览模式。
+* 不清空预览历史。
+* 在现有校验 / 状态区域展示失败原因。
+
+建议错误类型：
+
+* 图片 fetch 失败。
+* 图片 Blob 转 data URL 失败。
+* HTML 生成失败。
+* CDN 版本配置缺失。
+
+## 6. 数据流
+
+```text
+当前 project
+  ↓
+完整业务校验
+  ↓
+收集 project.scenes[*].image.url
+  ↓
+resolveImageUrl(url)
+  ↓
+fetch 图片 Blob
+  ↓
+Blob 转 data URL
+  ↓
+深拷贝 project 为 exportedProject
+  ↓
+将 exportedProject.scenes[*].image.url 替换为 data URL
+  ↓
+生成单页 HTML 字符串
+  ↓
+下载 interactive-map.html
+```
+
+导出 HTML 内部运行时：
+
+```text
+读取内嵌 exportedProject
+  ↓
+初始化只读 Viewer
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:50:50Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '235,330p' docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 64327f
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 665
+Output:
+初始化只读 Viewer
+  ↓
+Leaflet 使用 SceneImage.url 中的 data URL 渲染 ImageOverlay
+  ↓
+渲染透明热点区域
+  ↓
+执行 scene action / 回退 / Scene 列表切换
+```
+
+## 7. 技术方案建议
+
+### 方案选择
+
+推荐使用轻量 Viewer template，而不是把完整 React 编辑器打进 HTML。
+
+原因：
+
+* 导出文件只需要预览，不需要编辑器。
+* 可减少导出体积。
+* 可避免把导入、保存、属性面板等编辑逻辑暴露给观看者。
+* 可让导出 HTML 更稳定。
+
+### HTML 内容结构
+
+单页 HTML 建议包含：
+
+```html
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Leaflet 图片画布预览</title>
+    <style>
+      /* Leaflet CSS + Viewer CSS */
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      window.__PROJECT__ = {};
+      window.__IMAGE_DATA_URLS__ = {};
+    </script>
+    <script>
+      /* Leaflet JS + Viewer runtime */
+    </script>
+  </body>
+</html>
+```
+
+### Viewer runtime 职责
+
+Viewer runtime 只需要实现：
+
+* 渲染左侧 Scene 列表。
+* 初始化 Leaflet map。
+* 根据当前 Scene 渲染 `ImageOverlay`。
+* 根据当前 Scene 渲染热点矩形。
+* 点击热点执行 `scene` action。
+* 维护 preview history。
+* 执行回退。
+* 响应窗口 resize。
+
+## 8. 校验规则
+
+点击“导出 HTML”时复用当前完整校验：
+
+* Scene 必须覆盖 `docs/img` 当前全部图片。
+* 图片路径必须有效。
+* 坐标必须在图片范围内。
+* zoom 必须在允许范围内。
+* 热点区域必须在图片范围内。
+* `scene.targetSceneId` 必须存在。
+* `focusAnchorId` 如存在，必须属于目标 Scene。
+
+额外校验：
+
+* 每张图片必须能被 fetch 成功。
+* 每张图片必须能转成 data URL。
+* 任一图片转换失败时，不下载 HTML，并提示失败图片路径。
+
+## 9. 验收标准
+
+1. 编辑器顶部有“导出 HTML”入口。
+2. 校验失败时不会下载 HTML。
+3. 校验通过后下载 `interactive-map.html`。
+4. 断开本地开发服务器后，HTML 仍可打开。
+5. HTML 内所有图片都能显示。
+6. HTML 默认显示起始 Scene。
+7. HTML 左侧 Scene 列表可以切换任一图片。
+8. HTML 中热点默认透明，悬停时显示可点击状态。
+9. 点击热点可跳转目标 Scene。
+10. 跳转目标没有 `focusAnchorId` 时，目标图片整图显示。
+11. 跳转目标有 `focusAnchorId` 时，目标图片聚焦到指定锚点。
+12. 回退按钮可返回跳转或手动选图前的位置。
+13. HTML 中不出现编辑器属性面板。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:50:59Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+     <title>Leaflet 图片画布预览</title>
+     <style>
+-      /* Leaflet CSS + Viewer CSS */
++      /* Viewer CSS */
+     </style>
++    <link
++      rel="stylesheet"
++      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
++    />
+   </head>
+   <body>
+     <div id="app"></div>
+     <script>
+       window.__PROJECT__ = {};
+-      window.__IMAGE_DATA_URLS__ = {};
+     </script>
++    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+     <script>
+-      /* Leaflet JS + Viewer runtime */
++      /* Viewer runtime */
+     </script>
+@@
+-* 渲染左侧 Scene 列表。
++* 渲染顶部项目标题、Scene 总数、当前 Scene 名称和回退按钮。
++* 渲染左侧 Scene 列表。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:51:04Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+ * 每张图片必须能被 fetch 成功。
+ * 每张图片必须能转成 data URL。
+ * 任一图片转换失败时，不下载 HTML，并提示失败图片路径。
++* 导出失败不能改变 `dirty` 或当前项目状态。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:51:10Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '310,390p' docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 170f26
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 525
+Output:
+* zoom 必须在允许范围内。
+* 热点区域必须在图片范围内。
+* `scene.targetSceneId` 必须存在。
+* `focusAnchorId` 如存在，必须属于目标 Scene。
+
+额外校验：
+
+* 每张图片必须能被 fetch 成功。
+* 每张图片必须能转成 data URL。
+* 任一图片转换失败时，不下载 HTML，并提示失败图片路径。
+* 导出失败不能改变 `dirty` 或当前项目状态。
+
+## 9. 验收标准
+
+1. 编辑器顶部有“导出 HTML”入口。
+2. 校验失败时不会下载 HTML。
+3. 校验通过后下载 `interactive-map.html`。
+4. 断开本地开发服务器后，HTML 仍可打开。
+5. HTML 内所有图片都能显示。
+6. HTML 默认显示起始 Scene。
+7. HTML 左侧 Scene 列表可以切换任一图片。
+8. HTML 中热点默认透明，悬停时显示可点击状态。
+9. 点击热点可跳转目标 Scene。
+10. 跳转目标没有 `focusAnchorId` 时，目标图片整图显示。
+11. 跳转目标有 `focusAnchorId` 时，目标图片聚焦到指定锚点。
+12. 回退按钮可返回跳转或手动选图前的位置。
+13. HTML 中不出现编辑器属性面板。
+14. HTML 中不能新增、拖动、删除锚点。
+15. HTML 文件中不引用 `/assets/docs-img/...` 或 `docs/img/...` 加载图片。
+
+## 10. 风险与约束
+
+### 文件体积
+
+图片 base64 会带来约 33% 体积膨胀。当前图片合计约 14MB，单页 HTML 预计约 20MB 以上。
+
+处理策略：
+
+* MVP 接受该体积。
+* 后续如图片数量增多，改为 zip 导出。
+
+### 浏览器安全限制
+
+HTML 本地打开时不能依赖 fetch 本地文件，因此所有图片必须在导出时内嵌完成。
+
+### Leaflet 依赖
+
+如果导出 HTML 要完全离线运行，Leaflet JS 和 CSS 也需要内嵌或打包进 HTML，不能依赖 CDN。
+
+## 11. 后续扩展
+
+后续可以演进：
+
+* 导出 zip 包。
+* 导出带独立图片目录的静态站点。
+* 图片压缩选项。
+* 按需选择导出部分 Scene。
+* 支持 `panel` action。
+* 支持 `url` action。
+* 支持自定义 HTML 标题和品牌样式。
+* 支持生成分享页元信息。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:51:30Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `/Users/logo/self_repo/imghotpod/docs/prd/单页 HTML 预览导出.md`**
+
+```diff
+@@
+-1. 编辑器顶部有“导出 HTML”入口。
++1. 预览页面顶部有“导出 HTML”入口。
+ 2. 校验失败时不会下载 HTML。
+-3. 校验通过后下载 `interactive-map.html`。
+-4. 断开本地开发服务器后，HTML 仍可打开。
+-5. HTML 内所有图片都能显示。
+-6. HTML 默认显示起始 Scene。
+-7. HTML 左侧 Scene 列表可以切换任一图片。
+-8. HTML 中热点默认透明，悬停时显示可点击状态。
+-9. 点击热点可跳转目标 Scene。
+-10. 跳转目标没有 `focusAnchorId` 时，目标图片整图显示。
+-11. 跳转目标有 `focusAnchorId` 时，目标图片聚焦到指定锚点。
+-12. 回退按钮可返回跳转或手动选图前的位置。
+-13. HTML 中不出现编辑器属性面板。
+-14. HTML 中不能新增、拖动、删除锚点。
+-15. HTML 文件中不引用 `/assets/docs-img/...` 或 `docs/img/...` 加载图片。
++3. 生成过程中按钮显示“生成 HTML...”并禁用重复点击。
++4. 校验通过后下载 `interactive-map.html`。
++5. 导出失败时不改变 `dirty`，不修改当前项目，不退出预览模式。
++6. 断开本地开发服务器后，HTML 仍可打开。
++7. HTML 可通过 CDN 加载 Leaflet。
++8. HTML 内所有图片都能显示。
++9. HTML 顶部显示项目标题、Scene 总数、当前 Scene 名称和回退按钮。
++10. HTML 默认显示起始 Scene。
++11. HTML 左侧 Scene 列表可以切换任一图片。
++12. HTML 中热点默认透明，悬停时显示可点击状态。
++13. 点击热点可跳转目标 Scene。
++14. 跳转目标没有 `focusAnchorId` 时，目标图片整图显示。
++15. 跳转目标有 `focusAnchorId` 时，目标图片聚焦到指定锚点。
++16. 回退按钮可返回跳转或手动选图前的位置。
++17. HTML 中不出现编辑器属性面板。
++18. HTML 中不能新增、拖动、删除锚点。
++19. HTML 内嵌的 `project.scenes[*].image.url` 为 data URL。
++20. HTML 运行时不通过 `/assets/docs-img/...` 或 `docs/img/...` 加载图片。
+@@
+-HTML 本地打开时不能依赖 fetch 本地文件，因此所有图片必须在导出时内嵌完成。
++HTML 本地打开时不能依赖 fetch 本地图片文件，因此所有图片必须在导出时内嵌完成。
+@@
+-如果导出 HTML 要完全离线运行，Leaflet JS 和 CSS 也需要内嵌或打包进 HTML，不能依赖 CDN。
++本阶段允许通过 CDN 加载 Leaflet JS 和 CSS。因此：
++
++* 导出 HTML 不依赖本地服务器和图片文件。
++* 导出 HTML 需要网络访问 CDN。
++* 如果需要完全离线运行，后续再把 Leaflet JS/CSS 内嵌或打包进 HTML。
+@@
+ * 导出 zip 包。
+ * 导出带独立图片目录的静态站点。
++* 完全离线版本，内嵌 Leaflet JS/CSS。
+ * 图片压缩选项。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:51:40Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `rg -n "离线|IMAGE_DATA_URLS|编辑器顶部|完全离线|不依赖 CDN|无需网络|imageDataUrlMap|执行回退。" docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 94b12d
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 136
+Output:
+9:本阶段导出的 HTML 需要内嵌项目和图片数据，但允许通过 CDN 加载 Leaflet JS/CSS。因此它是“单文件 HTML 交付物”，不依赖本地项目目录和开发服务器；但不是完全离线交付物。
+32:* Leaflet JS/CSS 离线内嵌。
+174:如果无法访问 CDN，HTML 可以显示加载失败提示；完全离线版本放入后续扩展。
+300:* 执行回退。
+366:* 如果需要完全离线运行，后续再把 Leaflet JS/CSS 内嵌或打包进 HTML。
+374:* 完全离线版本，内嵌 Leaflet JS/CSS。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:51:40Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,120p' docs/prd/单页\ HTML\ 预览导出.md && sed -n '120,260p' docs/prd/单页\ HTML\ 预览导出.md && sed -n '260,390p' docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 3ef644
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2802
+Output:
+# 单页 HTML 预览导出需求文档
+
+## 1. 背景
+
+当前 Leaflet 图片画布 MVP 已支持基于 `docs/img` 的编辑器、热点框选、`scene` 图片跳转、内置只读预览、`project.json` 保存/导入/导出。
+
+下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户在预览页点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
+
+本阶段导出的 HTML 需要内嵌项目和图片数据，但允许通过 CDN 加载 Leaflet JS/CSS。因此它是“单文件 HTML 交付物”，不依赖本地项目目录和开发服务器；但不是完全离线交付物。
+
+## 2. 目标
+
+实现“导出单页 HTML 预览”的能力：
+
+* 导出结果是一个独立 HTML 文件。
+* HTML 文件内嵌当前项目配置。
+* HTML 文件内嵌当前项目使用到的图片。
+* HTML 文件不依赖本地 `docs/img` 目录。
+* HTML 文件不依赖运行中的开发服务器。
+* HTML 文件允许通过 CDN 加载 Leaflet。
+* HTML 文件打开后呈现只读预览体验。
+
+## 3. 非目标
+
+本阶段不做：
+
+* 导出 zip 包。
+* 独立 CMS 发布。
+* 多文件静态站点发布。
+* 在线图片托管。
+* 编辑器功能导出。
+* Leaflet JS/CSS 离线内嵌。
+* `panel` action 展示。
+* `url` action 跳转。
+* GSAP 或复杂动画编排。
+* 自动压缩图片。
+* 图片瓦片化。
+
+## 4. 用户场景
+
+### 场景 1：编辑者导出可分享预览
+
+1. 编辑者在编辑器中完成热点配置。
+2. 编辑者点击“导出 HTML”。
+3. 系统执行完整校验。
+4. 校验通过后下载 `interactive-map.html`。
+5. 编辑者把该 HTML 发给他人。
+6. 对方双击打开 HTML，即可查看只读交互地图。
+
+### 场景 2：脱离开发环境演示
+
+1. 编辑者在本机导出单页 HTML。
+2. 把 HTML 拷贝到无开发环境的电脑。
+3. 电脑可访问 Leaflet CDN。
+4. 打开 HTML 后仍能显示所有图片。
+5. 点击热点可在图片之间跳转。
+
+## 5. 功能需求
+
+### FR-001 导出入口
+
+预览页面顶部工具栏新增“导出 HTML”按钮。
+
+按钮行为：
+
+* 点击后执行完整业务校验。
+* 校验失败时不下载文件，并在当前校验区域展示错误。
+* 生成过程中按钮显示“生成 HTML...”并禁用重复点击。
+* 校验通过后生成并下载单页 HTML。
+* 导出成功或失败都不应切换当前编辑器模式。
+
+### FR-002 导出文件命名
+
+默认下载文件名：
+
+```text
+interactive-map.html
+```
+
+后续可以扩展为使用项目标题生成文件名，但 MVP 固定文件名即可。
+
+### FR-003 图片内嵌
+
+导出时，系统需要把项目中每个 Scene 使用的图片转成 data URL，并写入 HTML。
+
+要求：
+
+* 图片以 `data:image/png;base64,...` 形式内嵌。
+* HTML 中不保留对 `/assets/docs-img/...` 的运行时依赖。
+* HTML 中不依赖 `docs/img` 相对路径加载图片。
+* 原始 `project.json` 保存逻辑不变，仍然不写图片二进制。
+
+### FR-004 项目配置内嵌
+
+导出 HTML 中需要内嵌当前项目配置。
+
+配置内容包括：
+
+* `schemaVersion`
+* `id`
+* `title`
+* `createdAt`
+* `updatedAt`
+* `startSceneId`
+* `scenes`
+* `anchors`
+* `region`
+* `style`
+* `scene action`
+
+导出 HTML 时，系统应生成一个只用于 HTML 的 `exportedProject`：
+
+* `exportedProject` 基于当前项目深拷贝生成。
+* `exportedProject.scenes[*].image.url` 替换为对应图片的 data URL。
+* `exportedProject` 不回写到编辑器状态。
+* 当前编辑器内的 `project` 和保存/导出的 `project.json` 仍然保留原始 `docs/img/...` 图片路径。
+* 导出失败时不改变 `dirty`，不修改当前项目，也不影响继续编辑或预览。
+
+### FR-005 只读预览交互
+
+
+导出的 HTML 打开后，需要支持当前内置预览的核心交互：
+
+* 默认进入 `startSceneId`。
+* 顶部展示项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+* 左侧展示 Scene 图片列表。
+* 点击左侧 Scene 可直接切换图片。
+* 中间使用 Leaflet 显示图片画布。
+* 支持拖拽图片。
+* 支持滚轮缩放。
+* 支持双击缩放。
+* 支持点击热点执行 `scene` 图片跳转。
+* 支持回退到上一次跳转或手动选择图片前的位置。
+* 支持热点默认透明，鼠标悬停时显示可点击状态。
+
+### FR-006 只读限制
+
+导出的 HTML 不提供任何编辑能力：
+
+* 不显示属性面板。
+* 不允许新增热点。
+* 不允许拖动锚点。
+* 不允许删除锚点。
+* 不允许保存。
+* 不允许导入。
+* 不允许导出。
+
+### FR-007 action 支持范围
+
+单页 HTML MVP 只执行 `scene` action。
+
+行为：
+
+* `scene.targetSceneId` 有效时，切换到目标 Scene。
+* `scene.focusA
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:51:50Z)**_
+
+已更新 [单页 HTML 预览导出.md](/Users/logo/self_repo/imghotpod/docs/prd/单页%20HTML%20预览导出.md)。
+
+已同步你的决策：
+- 导出入口改为在预览页面显示。
+- Leaflet 允许通过 CDN 加载，不要求完全离线。
+- 导出时生成 `exportedProject`，并把 `scenes[*].image.url` 替换为 base64 data URL。
+- 导出失败不改变 `dirty`、不修改当前项目、不退出预览模式。
+- 生成过程中按钮显示“生成 HTML...”并禁用重复点击。
+- 导出的 HTML 顶部展示项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+- 验收标准同步调整为 CDN + base64 图片的单文件 HTML 交付物。
+
+---
+
+_**User (2026-05-08 14:53:34Z)**_
+
+好的 我们根据需求 docs/prd/单页 HTML 预览导出.md 然后使用 $openspec-propose  转化为spec需求
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 14:53:44Z)**_
+
+我会使用 `openspec-propose`，基于 `docs/prd/单页 HTML 预览导出.md` 创建一个新的 OpenSpec change。变更名我会用 `add-single-html-preview-export`，只生成 proposal/design/spec/tasks，不做实现代码。
+
+_**Agent (gpt-5.5 2026-05-08 14:53:45Z)**_
+
+<tool-use data-tool-type="task" data-tool-name="update_plan"><details>
+<summary>Tool use: **update_plan**</summary>
+**Agent task list:**
+- [⚡] 创建 OpenSpec change scaffold
+- [ ] 生成 proposal/design/spec/tasks artifacts
+- [ ] 校验 change 并汇总
+
+```
+Plan updated
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:53:56Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec list --json`</summary>
+```
+Chunk ID: 9cc6c9
+Wall time: 1.0009 seconds
+Process running with session ID 12876
+Original token count: 4
+Output:
+{"changes":[]}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:53:56Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `test -d openspec/changes/add-single-html-preview-export && echo exists || echo missing`</summary>
+```
+Chunk ID: 789d44
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2
+Output:
+missing
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:53:56Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,420p' docs/prd/单页\ HTML\ 预览导出.md`</summary>
+```
+Chunk ID: 780d9d
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2801
+Output:
+# 单页 HTML 预览导出需求文档
+
+## 1. 背景
+
+当前 Leaflet 图片画布 MVP 已支持基于 `docs/img` 的编辑器、热点框选、`scene` 图片跳转、内置只读预览、`project.json` 保存/导入/导出。
+
+下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户在预览页点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
+
+本阶段导出的 HTML 需要内嵌项目和图片数据，但允许通过 CDN 加载 Leaflet JS/CSS。因此它是“单文件 HTML 交付物”，不依赖本地项目目录和开发服务器；但不是完全离线交付物。
+
+## 2. 目标
+
+实现“导出单页 HTML 预览”的能力：
+
+* 导出结果是一个独立 HTML 文件。
+* HTML 文件内嵌当前项目配置。
+* HTML 文件内嵌当前项目使用到的图片。
+* HTML 文件不依赖本地 `docs/img` 目录。
+* HTML 文件不依赖运行中的开发服务器。
+* HTML 文件允许通过 CDN 加载 Leaflet。
+* HTML 文件打开后呈现只读预览体验。
+
+## 3. 非目标
+
+本阶段不做：
+
+* 导出 zip 包。
+* 独立 CMS 发布。
+* 多文件静态站点发布。
+* 在线图片托管。
+* 编辑器功能导出。
+* Leaflet JS/CSS 离线内嵌。
+* `panel` action 展示。
+* `url` action 跳转。
+* GSAP 或复杂动画编排。
+* 自动压缩图片。
+* 图片瓦片化。
+
+## 4. 用户场景
+
+### 场景 1：编辑者导出可分享预览
+
+1. 编辑者在编辑器中完成热点配置。
+2. 编辑者点击“导出 HTML”。
+3. 系统执行完整校验。
+4. 校验通过后下载 `interactive-map.html`。
+5. 编辑者把该 HTML 发给他人。
+6. 对方双击打开 HTML，即可查看只读交互地图。
+
+### 场景 2：脱离开发环境演示
+
+1. 编辑者在本机导出单页 HTML。
+2. 把 HTML 拷贝到无开发环境的电脑。
+3. 电脑可访问 Leaflet CDN。
+4. 打开 HTML 后仍能显示所有图片。
+5. 点击热点可在图片之间跳转。
+
+## 5. 功能需求
+
+### FR-001 导出入口
+
+预览页面顶部工具栏新增“导出 HTML”按钮。
+
+按钮行为：
+
+* 点击后执行完整业务校验。
+* 校验失败时不下载文件，并在当前校验区域展示错误。
+* 生成过程中按钮显示“生成 HTML...”并禁用重复点击。
+* 校验通过后生成并下载单页 HTML。
+* 导出成功或失败都不应切换当前编辑器模式。
+
+### FR-002 导出文件命名
+
+默认下载文件名：
+
+```text
+interactive-map.html
+```
+
+后续可以扩展为使用项目标题生成文件名，但 MVP 固定文件名即可。
+
+### FR-003 图片内嵌
+
+导出时，系统需要把项目中每个 Scene 使用的图片转成 data URL，并写入 HTML。
+
+要求：
+
+* 图片以 `data:image/png;base64,...` 形式内嵌。
+* HTML 中不保留对 `/assets/docs-img/...` 的运行时依赖。
+* HTML 中不依赖 `docs/img` 相对路径加载图片。
+* 原始 `project.json` 保存逻辑不变，仍然不写图片二进制。
+
+### FR-004 项目配置内嵌
+
+导出 HTML 中需要内嵌当前项目配置。
+
+配置内容包括：
+
+* `schemaVersion`
+* `id`
+* `title`
+* `createdAt`
+* `updatedAt`
+* `startSceneId`
+* `scenes`
+* `anchors`
+* `region`
+* `style`
+* `scene action`
+
+导出 HTML 时，系统应生成一个只用于 HTML 的 `exportedProject`：
+
+* `exportedProject` 基于当前项目深拷贝生成。
+* `exportedProject.scenes[*].image.url` 替换为对应图片的 data URL。
+* `exportedProject` 不回写到编辑器状态。
+* 当前编辑器内的 `project` 和保存/导出的 `project.json` 仍然保留原始 `docs/img/...` 图片路径。
+* 导出失败时不改变 `dirty`，不修改当前项目，也不影响继续编辑或预览。
+
+### FR-005 只读预览交互
+
+导出的 HTML 打开后，需要支持当前内置预览的核心交互：
+
+* 默认进入 `startSceneId`。
+* 顶部展示项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+* 左侧展示 Scene 图片列表。
+* 点击左侧 Scene 可直接切换图片。
+* 中间使用 Leaflet 显示图片画布。
+* 支持拖拽图片。
+* 支持滚轮缩放。
+* 支持双击缩放。
+* 支持点击热点执行 `scene` 图片跳转。
+* 支持回退到上一次跳转或手动选择图片前的位置。
+* 支持热点默认透明，鼠标悬停时显示可点击状态。
+
+### FR-006 只读限制
+
+导出的 HTML 不提供任何编辑能力：
+
+* 不显示属性面板。
+* 不允许新增热点。
+* 不允许拖动锚点。
+* 不允许删除锚点。
+* 不允许保存。
+* 不允许导入。
+* 不允许导出。
+
+### FR-007 action 支持范围
+
+单页 HTML MVP 只执行 `scene` action。
+
+行为：
+
+* `scene.targetSceneId` 有效时，切换到目标 Scene。
+* `scene.focusAn
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:53:56Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,320p' openspec/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 655af0
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 3348
+Output:
+## Purpose
+
+定义 Leaflet 图片画布 MVP 的正式能力边界：基于 `docs/img` 原始图片生成 Scene，支持框选热点、图片间跳转、内置只读预览、显式 `project.json` 保存/导入/导出，以及对应的数据校验和资源解析规则。
+
+## Requirements
+
+### Requirement: 基于 docs/img 全量生成 Scene
+
+系统 SHALL 使用 `docs/img` 目录下当前全部原始图片生成项目 Scene，每张图片对应一个独立 Scene。
+
+#### Scenario: 创建项目生成全部 Scene
+- **WHEN** 用户创建新项目
+- **THEN** 系统 SHALL 按 `docs/img` 目录排序读取当前全部图片并创建对应数量的 Scene
+- **AND** 当前目录包含 8 张图片时系统 SHALL 创建 8 个 Scene
+
+#### Scenario: 默认起始 Scene
+- **WHEN** 系统完成新项目初始化
+- **THEN** `startSceneId` SHALL 指向排序后的第一张图片对应的 Scene
+- **AND** 编辑器 SHALL 默认选中该 Scene
+
+#### Scenario: 图片路径来源
+- **WHEN** 系统生成 SceneImage
+- **THEN** `SceneImage.url` SHALL 保存指向 `docs/img` 原始图片的相对路径
+- **AND** 系统 MUST NOT 将图片二进制或 data URL 写入 `project.json`
+
+### Requirement: 通过资源解析层访问图片
+
+系统 SHALL 将项目数据中的图片相对路径解析为浏览器可访问 URL，并为后续 Node 本地文件服务器保留扩展点。
+
+#### Scenario: 解析 demo 图片路径
+- **WHEN** Scene 使用 `docs/img/example.png` 作为 `SceneImage.url`
+- **THEN** 系统 SHALL 通过 `assetResolver` 将其解析为运行时可访问 URL
+- **AND** Leaflet 渲染层 SHALL 使用解析后的 URL 加载图片
+
+#### Scenario: 项目数据不保存运行时 URL
+- **WHEN** 系统保存或导出 `project.json`
+- **THEN** `SceneImage.url` SHALL 保留稳定相对路径
+- **AND** 文件 MUST NOT 保存带端口、host 或临时 object URL 的运行时地址
+
+#### Scenario: 图片列表服务
+- **WHEN** Node TypeScript 本地服务可用
+- **THEN** 系统 SHOULD 提供图片列表接口或等价服务边界
+- **AND** 图片列表 SHALL 包含相对路径、运行时 URL、宽度、高度和可选 alt 信息
+
+### Requirement: 使用 Leaflet 渲染图片画布
+
+系统 SHALL 使用 Leaflet 的 `L.CRS.Simple` 和 `L.ImageOverlay` 将每个 Scene 图片渲染为可拖拽、可缩放的图片画布。
+
+#### Scenario: 渲染 Scene 图片
+- **WHEN** 用户打开或切换到任一 Scene
+- **THEN** 系统 SHALL 使用该 Scene 的图片路径和 bounds 渲染图片 overlay
+- **AND** bounds SHALL 使用 `[[0, 0], [image.height, image.width]]`
+
+#### Scenario: 拖拽和缩放图片
+- **WHEN** 用户在编辑模式或预览模式拖拽、滚轮缩放、双击缩放图片
+- **THEN** 系统 SHALL 更新 Leaflet 视图
+- **AND** 图片 SHALL 保持在配置的 bounds 约束内
+
+#### Scenario: select 模式下以 Sketch 风格平移图片
+- **WHEN** 编辑器处于编辑模式且 `selectedTool` 为 `select`
+- **THEN** 用户 SHALL 能通过鼠标左键拖拽平移图片
+- **AND** 用户 SHALL 能按住空格键进入抓手平移状态
+- **AND** 用户 SHALL 能使用 Mac 触控板双指滚动平移图片
+- **AND** 用户 SHALL 能按住 Option/Alt、Command/Meta 或 Ctrl 后滚动进行缩放
+
+#### Scenario: 适配容器
+- **WHEN** 用户打开或切换 Scene
+- **THEN** 系统 SHALL 对图片 bounds 执行 `fitBounds`
+- **AND** 系统 MUST NOT 使用固定 `initialView.zoom` 导致图片默认放大超出中间画布
+
+#### Scenario: Scene 列表收起和展开
+- **WHEN** 用户点击 Scene 列表收起按钮
+- **THEN** 左侧 Scene 面板 SHALL 收起为窄栏
+- **AND** Leaflet 图片画布 SHALL 自动扩展占用释放出的宽度
+- **WHEN** 用户点击展开按钮
+- **THEN** 系统 SHALL 恢复 Scene 列表
+
+#### Scenario: 编辑热点不改变当前缩放
+- **WHEN** 用户框选创建热点、选中热点或修改热点配置
+- **THEN** 系统 SHALL 保持当前 Leaflet 缩放和平移状态
+- **AND** 系统 MUST NOT 因为 Scene 数据更新而自动放大图片
+
+#### Scenario: 图片画布不遮挡属性面板
+- **WHEN** 编辑器显示右侧属性面板
+- **THEN** Leaflet 图片和交互 layer SHALL 被限制在中间画布区域内
+- **AND** 图片 layer MUST NOT 覆盖或遮挡右侧属性面板
+
+### Requirement: 使用图片像素坐标存储位置
+
+系统 SHALL 使用图片像素坐标 `x/y` 作为锚点和视角位置的项目存储格式。
+
+#### Scenario: 从 Leaflet 坐标保存锚点
+- **WHEN** 用户在地图上新增或拖动锚点
+- **THEN** 系统 SHALL 将 Leaflet 坐标转换为图片像素坐标
+- **AND** `anchor.x` SHALL 等于 Leaflet `lng` 的四舍五入值
+- **AND** `anchor.y` SHALL 等于 Leaflet `lat` 的四舍五入值
+
+#### Scenario: 从项目数据渲染锚点
+- **WHEN** 系统渲染已有锚点
+- **THEN** 系统 SHALL 将 `anchor.x/y` 转换为 Leaflet `latLng(y, x)`
+
+#### Scenario: 禁止存储 Lea
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:00Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 8e7179
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:03Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec new change "add-single-html-preview-export"`</summary>
+```
+Chunk ID: 006ba7
+Wall time: 1.0003 seconds
+Process running with session ID 72656
+Original token count: 45
+Output:
+- Creating change 'add-single-html-preview-export'...
+✔ Created change 'add-single-html-preview-export' at openspec/changes/add-single-html-preview-export/ (schema: spec-driven)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:07Z)**_
+
+<tool-use data-tool-type="task" data-tool-name="update_plan"><details>
+<summary>Tool use: **update_plan**</summary>
+**Agent task list:**
+- [X] 创建 OpenSpec change scaffold
+- [⚡] 生成 proposal/design/spec/tasks artifacts
+- [ ] 校验 change 并汇总
+
+```
+Plan updated
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:17Z)**_
+
+change 目录已创建。我现在读取 schema 给每个 artifact 的生成说明，然后按依赖顺序写 proposal、design、spec 和 tasks。
+
+_**Agent (gpt-5.5 2026-05-08 14:54:17Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: e1c057
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:17Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec status --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 49ee27
+Wall time: 1.0018 seconds
+Process running with session ID 41185
+Original token count: 179
+Output:
+{
+  "changeName": "add-single-html-preview-export",
+  "schemaName": "spec-driven",
+  "isComplete": false,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "ready"
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "blocked",
+      "missingDeps": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "blocked",
+      "missingDeps": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "blocked",
+      "missingDeps": [
+        "design",
+        "specs"
+      ]
+    }
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:17Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `find openspec/changes/add-single-html-preview-export -maxdepth 4 -type f -print -exec sed -n '1,80p' {} \;`</summary>
+```
+Chunk ID: 273189
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 26
+Output:
+openspec/changes/add-single-html-preview-export/.openspec.yaml
+schema: spec-driven
+created: 2026-05-08
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:23Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 53259c
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:28Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec instructions proposal --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 88e680
+Wall time: 1.0015 seconds
+Process running with session ID 53427
+Original token count: 795
+Output:
+Unknown artifact ID in rules: "spec". Valid IDs for schema "spec-driven": design, proposal, specs, tasks
+{
+  "changeName": "add-single-html-preview-export",
+  "artifactId": "proposal",
+  "schemaName": "spec-driven",
+  "changeDir": "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export",
+  "outputPath": "proposal.md",
+  "description": "Initial proposal document outlining the change",
+  "instruction": "Create the proposal document that establishes WHY this change is needed.\n\nSections:\n- **Why**: 1-2 sentences on the problem or opportunity. What problem does this solve? Why now?\n- **What Changes**: Bullet list of changes. Be specific about new capabilities, modifications, or removals. Mark breaking changes with **BREAKING**.\n- **Capabilities**: Identify which specs will be created or modified:\n  - **New Capabilities**: List capabilities being introduced. Each becomes a new `specs/<name>/spec.md`. Use kebab-case names (e.g., `user-auth`, `data-export`).\n  - **Modified Capabilities**: List existing capabilities whose REQUIREMENTS are changing. Only include if spec-level behavior changes (not just implementation details). Each needs a delta spec file. Check `openspec/specs/` for existing spec names. Leave empty if no requirement changes.\n- **Impact**: Affected code, APIs, dependencies, or systems.\n\nIMPORTANT: The Capabilities section is critical. It creates the contract between\nproposal and specs phases. Research existing specs before filling this in.\nEach capability listed here will need a corresponding spec file.\n\nKeep it concise (1-2 pages). Focus on the \"why\" not the \"how\" -\nimplementation details belong in design.md.\n\nThis is the foundation - specs, design, and tasks all build on this.\n",
+  "context": "OpenSpec artifacts should be written primarily in Simplified Chinese.\nUse English only for code identifiers, API names, file paths, commands,\nschema keywords, protocol names, and short technical terms that are clearer\nor standard in English.",
+  "rules": [
+    "主要使用简体中文撰写。",
+    "标题、背景、目标、非目标、影响范围和风险说明优先使用中文。"
+  ],
+  "template": "## Why\n\n<!-- Explain the motivation for this change. What problem does this solve? Why now? -->\n\n## What Changes\n\n<!-- Describe what will change. Be specific about new capabilities, modifications, or removals. -->\n\n## Capabilities\n\n### New Capabilities\n<!-- Capabilities being introduced. Replace <name> with kebab-case identifier (e.g., user-auth, data-export, api-rate-limiting). Each creates specs/<name>/spec.md -->\n- `<name>`: <brief description of what this capability covers>\n\n### Modified Capabilities\n<!-- Existing capabilities whose REQUIREMENTS are changing (not just implementation).\n     Only list here if spec-level behavior changes. Each needs a delta spec file.\n     Use existing spec names from openspec/specs/. Leave empty if no requirement changes. -->\n- `<existing-name>`: <what requirement is changing>\n\n## Impact\n\n<!-- Affected code, APIs, dependencies, systems -->\n",
+  "dependencies": [],
+  "unlocks": [
+    "design",
+    "specs"
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:34Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: c81f9a
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:38Z)**_
+
+proposal 会把这次能力作为现有 `leaflet-image-canvas` 的需求增量，而不是新 capability；因为它是在现有图片画布预览能力上新增一个导出形态。
+
+_**Agent (gpt-5.5 2026-05-08 14:54:49Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/proposal.md`**
+
+```diff
++## Why
++
++当前 MVP 已经具备内置只读预览，但预览效果仍依赖编辑器应用、`docs/img` 原始图片目录和本地服务。用户需要一个更容易分享和演示的交付物：在预览页一键导出单个 HTML 文件，让接收方无需运行项目即可查看当前图片跳转效果。
++
++## What Changes
++
++- 在预览页面新增“导出 HTML”入口，导出期间显示“生成 HTML...”并禁止重复点击。
++- 导出前复用完整业务校验；校验失败不下载文件。
++- 生成 `interactive-map.html`，内嵌当前项目配置和所有 Scene 图片的 base64 data URL。
++- 为 HTML 导出生成独立 `exportedProject`，将 `scenes[*].image.url` 替换为 data URL，但不回写编辑器当前项目。
++- 导出的 HTML 使用轻量只读 Viewer，支持项目标题、Scene 数量、当前 Scene、Scene 列表、Leaflet 画布、热点跳转和回退。
++- 导出的 HTML 允许通过 CDN 加载 Leaflet JS/CSS，不要求完全离线。
++- 导出失败时不改变 `dirty`、不修改当前项目、不退出预览模式、不清空预览历史。
++- 保持当前 `project.json` 保存/导出逻辑不变，仍不写入图片二进制或 data URL。
++
++## Capabilities
++
++### New Capabilities
++
++无。
++
++### Modified Capabilities
++
++- `leaflet-image-canvas`: 增加从内置只读预览导出单页 HTML 预览交付物的需求。
++
++## Impact
++
++- 影响 `src/App.tsx` 顶部工具栏和预览模式状态，新增导出 HTML 入口和生成中状态。
++- 新增 HTML 导出模块，负责完整校验、图片 fetch、Blob 转 data URL、`exportedProject` 生成、HTML 字符串生成和下载。
++- 新增轻量 Viewer template/runtime，用于导出的 HTML 文件中复现当前只读预览核心交互。
++- 可能新增针对 HTML 生成、data URL 替换和导出失败路径的单元测试。
++- 不引入新的本地后端接口；导出读取现有 `assetResolver` 解析后的图片 URL。
++- 导出 HTML 依赖 Leaflet CDN 可用，完全离线版本作为后续扩展。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:56Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec status --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 24a3a8
+Wall time: 1.0007 seconds
+Process running with session ID 20081
+Original token count: 152
+Output:
+{
+  "changeName": "add-single-html-preview-export",
+  "schemaName": "spec-driven",
+  "isComplete": false,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done"
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "ready"
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "ready"
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "blocked",
+      "missingDeps": [
+        "design",
+        "specs"
+      ]
+    }
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:56Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec instructions design --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 883441
+Wall time: 1.0007 seconds
+Process running with session ID 64085
+Original token count: 593
+Output:
+Unknown artifact ID in rules: "spec". Valid IDs for schema "spec-driven": design, proposal, specs, tasks
+{
+  "changeName": "add-single-html-preview-export",
+  "artifactId": "design",
+  "schemaName": "spec-driven",
+  "changeDir": "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export",
+  "outputPath": "design.md",
+  "description": "Technical design document with implementation details",
+  "instruction": "Create the design document that explains HOW to implement the change.\n\nWhen to include design.md (create only if any apply):\n- Cross-cutting change (multiple services/modules) or new architectural pattern\n- New external dependency or significant data model changes\n- Security, performance, or migration complexity\n- Ambiguity that benefits from technical decisions before coding\n\nSections:\n- **Context**: Background, current state, constraints, stakeholders\n- **Goals / Non-Goals**: What this design achieves and explicitly excludes\n- **Decisions**: Key technical choices with rationale (why X over Y?). Include alternatives considered for each decision.\n- **Risks / Trade-offs**: Known limitations, things that could go wrong. Format: [Risk] → Mitigation\n- **Migration Plan**: Steps to deploy, rollback strategy (if applicable)\n- **Open Questions**: Outstanding decisions or unknowns to resolve\n\nFocus on architecture and approach, not line-by-line implementation.\nReference the proposal for motivation and specs for requirements.\n\nGood design docs explain the \"why\" behind technical decisions.\n",
+  "context": "OpenSpec artifacts should be written primarily in Simplified Chinese.\nUse English only for code identifiers, API names, file paths, commands,\nschema keywords, protocol names, and short technical terms that are clearer\nor standard in English.",
+  "template": "## Context\n\n<!-- Background and current state -->\n\n## Goals / Non-Goals\n\n**Goals:**\n<!-- What this design aims to achieve -->\n\n**Non-Goals:**\n<!-- What is explicitly out of scope -->\n\n## Decisions\n\n<!-- Key design decisions and rationale -->\n\n## Risks / Trade-offs\n\n<!-- Known risks and trade-offs -->\n",
+  "dependencies": [
+    {
+      "id": "proposal",
+      "done": true,
+      "path": "proposal.md",
+      "description": "Initial proposal document outlining the change"
+    }
+  ],
+  "unlocks": [
+    "tasks"
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:54:56Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec instructions specs --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 1f9a3a
+Wall time: 1.0007 seconds
+Process running with session ID 82905
+Original token count: 817
+Output:
+Unknown artifact ID in rules: "spec". Valid IDs for schema "spec-driven": design, proposal, specs, tasks
+{
+  "changeName": "add-single-html-preview-export",
+  "artifactId": "specs",
+  "schemaName": "spec-driven",
+  "changeDir": "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export",
+  "outputPath": "specs/**/*.md",
+  "description": "Detailed specifications for the change",
+  "instruction": "Create specification files that define WHAT the system should do.\n\nCreate one spec file per capability listed in the proposal's Capabilities section.\n- New capabilities: use the exact kebab-case name from the proposal (specs/<capability>/spec.md).\n- Modified capabilities: use the existing spec folder name from openspec/specs/<capability>/ when creating the delta spec at specs/<capability>/spec.md.\n\nDelta operations (use ## headers):\n- **ADDED Requirements**: New capabilities\n- **MODIFIED Requirements**: Changed behavior - MUST include full updated content\n- **REMOVED Requirements**: Deprecated features - MUST include **Reason** and **Migration**\n- **RENAMED Requirements**: Name changes only - use FROM:/TO: format\n\nFormat requirements:\n- Each requirement: `### Requirement: <name>` followed by description\n- Use SHALL/MUST for normative requirements (avoid should/may)\n- Each scenario: `#### Scenario: <name>` with WHEN/THEN format\n- **CRITICAL**: Scenarios MUST use exactly 4 hashtags (`####`). Using 3 hashtags or bullets will fail silently.\n- Every requirement MUST have at least one scenario.\n\nMODIFIED requirements workflow:\n1. Locate the existing requirement in openspec/specs/<capability>/spec.md\n2. Copy the ENTIRE requirement block (from `### Requirement:` through all scenarios)\n3. Paste under `## MODIFIED Requirements` and edit to reflect new behavior\n4. Ensure header text matches exactly (whitespace-insensitive)\n\nCommon pitfall: Using MODIFIED with partial content loses detail at archive time.\nIf adding new concerns without changing existing behavior, use ADDED instead.\n\nExample:\n```\n## ADDED Requirements\n\n### Requirement: User can export data\nThe system SHALL allow users to export their data in CSV format.\n\n#### Scenario: Successful export\n- **WHEN** user clicks \"Export\" button\n- **THEN** system downloads a CSV file with all user data\n\n## REMOVED Requirements\n\n### Requirement: Legacy export\n**Reason**: Replaced by new export system\n**Migration**: Use new export endpoint at /api/v2/export\n```\n\nSpecs should be testable - each scenario is a potential test case.\n",
+  "context": "OpenSpec artifacts should be written primarily in Simplified Chinese.\nUse English only for code identifiers, API names, file paths, commands,\nschema keywords, protocol names, and short technical terms that are clearer\nor standard in English.",
+  "template": "## ADDED Requirements\n\n### Requirement: <!-- requirement name -->\n<!-- requirement text -->\n\n#### Scenario: <!-- scenario name -->\n- **WHEN** <!-- condition -->\n- **THEN** <!-- expected outcome -->\n",
+  "dependencies": [
+    {
+      "id": "proposal",
+      "done": true,
+      "path": "proposal.md",
+      "description": "Initial proposal document outlining the change"
+    }
+  ],
+  "unlocks": [
+    "tasks"
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:55:02Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 5143ab
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:55:02Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 703c6a
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:55:02Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: e607ae
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:55:09Z)**_
+
+现在我会写设计和 delta spec。这里选择在现有 `leaflet-image-canvas` spec 下新增“导出单页 HTML 预览”需求，不改动原有保存/导出 `project.json` 的语义。
+
+_**Agent (gpt-5.5 2026-05-08 14:55:33Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/design.md`**
+
+```diff
++## Context
++
++现有应用已经有两类导出能力：保存/导出 `project.json`，以及编辑器内置只读预览。`project.json` 导出保持配置纯净，不包含图片二进制、data URL 或运行时 URL；内置预览依赖当前 React 应用、`assetResolver` 和本地服务提供的 `/assets/docs-img/...` 图片资源。
++
++本变更要新增第三种交付形态：从预览页导出一个单独的 `interactive-map.html`。该 HTML 内嵌项目配置和图片 data URL，允许通过 CDN 加载 Leaflet JS/CSS，打开后提供和当前内置预览一致的只读核心交互。
++
++关键约束：
++
++- 导出入口在预览模式显示。
++- 导出的 HTML 不依赖 `docs/img`、`/assets/docs-img/...` 或本地开发服务器加载图片。
++- 导出的 HTML 允许依赖 Leaflet CDN，因此不是完全离线版本。
++- 当前编辑器内的 `project` 不能被导出过程污染；`project.json` 仍保存原始相对图片路径。
++- 导出失败不能改变 `dirty`、不能退出预览、不能清空预览历史。
++
++## Goals / Non-Goals
++
++**Goals:**
++
++- 在预览页提供“导出 HTML”能力。
++- 生成 `interactive-map.html`，内嵌只读 Viewer runtime、当前项目配置和 base64 图片。
++- 为 HTML 导出生成 `exportedProject`，将 `scenes[*].image.url` 替换为 data URL。
++- 在导出 HTML 中提供顶部信息栏、Scene 列表、Leaflet 图片画布、透明热点、`scene` action 跳转和回退。
++- 复用完整业务校验，并增加图片 fetch / data URL 转换失败处理。
++- 导出过程中显示“生成 HTML...”，避免重复点击。
++
++**Non-Goals:**
++
++- 不实现 zip 导出。
++- 不实现完全离线 Leaflet 内嵌版本。
++- 不导出编辑器 React 应用。
++- 不支持导出 HTML 中的编辑能力。
++- 不在导出 HTML 中执行 `panel` 或 `url` action。
++- 不做图片压缩、瓦片化或按 Scene 选择导出。
++
++## Decisions
++
++### 1. 使用轻量 Viewer template，而不是导出完整 React 应用
++
++导出 HTML 只需要只读预览，不需要编辑、导入、保存、属性面板和 React 状态树。使用轻量 template 可以降低文件复杂度，也避免暴露编辑功能。
++
++替代方案是把 Vite 构建产物和当前 React 应用打进 HTML；这会带来更大体积和更多状态分支，也难以保证导出后只读边界。
++
++### 2. `exportedProject.scenes[*].image.url` 直接替换为 data URL
++
++导出时基于当前 `project` 深拷贝生成 `exportedProject`，逐个 Scene 读取运行时图片 Blob 并转为 data URL，然后把 `SceneImage.url` 替换为该 data URL。这样导出 Viewer 不需要额外的 `imageDataUrlMap` 解析层，仍可用 `scene.image.width/height` 和现有像素坐标模型渲染热点。
++
++编辑器当前项目不变，保存/导出 `project.json` 仍写 `docs/img/...` 相对路径，避免破坏既有数据契约。
++
++### 3. Leaflet JS/CSS 通过 CDN 加载
++
++本阶段目标是单 HTML 交付物，而不是完全离线包。允许 CDN 可减少生成逻辑复杂度和 HTML 文件大小。导出的 HTML 需要在无法加载 CDN 时显示可理解的失败状态。
++
++完全离线版本后续可通过内嵌 Leaflet JS/CSS 或 zip 导出实现。
++
++### 4. 导出失败不影响编辑器状态
++
++导出是一次派生操作，不是项目保存。图片 fetch、data URL 转换或 HTML 生成失败时，只展示错误，不修改 `project`、`dirty`、`mode` 或 `previewHistory`。导出成功也不应把 `dirty` 置为 false，因为 HTML 导出不是项目保存。
++
++### 5. 导出 HTML runtime 只执行 `scene` action
++
++现有产品路径已经收敛到图片间跳转。导出 Viewer 只消费 `scene` action；历史 `panel` / `url` action 忽略且不得导致页面崩溃。这样导出行为和当前预览产品边界一致。
++
++## Risks / Trade-offs
++
++- **CDN 不可访问** → 导出 HTML 无法初始化 Leaflet。Viewer 应显示加载失败提示；完全离线版本放入后续扩展。
++- **文件体积较大** → 当前图片约 14MB，base64 后预计 20MB 以上。MVP 接受该体积；生成期间通过“生成 HTML...”状态降低误操作。
++- **图片转换耗时** → 多张图片 fetch / Blob 转 data URL 可能让 UI 短暂等待。导出按钮需要禁用重复点击，错误需要可恢复。
++- **HTML 内嵌 JSON 安全** → 项目标题、Scene 名称和锚点标题来自项目数据。生成 HTML 时需要安全序列化 JSON，Viewer 渲染文本时使用 `textContent` 或等价转义，避免 `</script>` 或 HTML 注入破坏页面。
++- **Viewer 逻辑和内置预览重复** → 轻量 Viewer 会和 React 预览存在部分重复逻辑。MVP 接受重复以换取单文件导出简单性；后续可抽取共享纯函数。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:55:40Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `mkdir -p openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas`</summary>
+```
+Chunk ID: cdaac7
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:56:14Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md`**
+
+```diff
++## ADDED Requirements
++
++### Requirement: 导出单页 HTML 预览
++
++系统 SHALL 支持用户从预览页面导出一个单独的 `interactive-map.html` 文件，该文件内嵌当前项目配置和所有 Scene 图片的 data URL，并通过 CDN 加载 Leaflet 以呈现只读预览交互。
++
++#### Scenario: 预览页面显示 HTML 导出入口
++- **WHEN** 系统处于预览模式
++- **THEN** 顶部工具栏 SHALL 显示“导出 HTML”入口
++- **AND** 编辑模式下该入口 MAY 不显示
++
++#### Scenario: 导出前执行完整校验
++- **WHEN** 用户点击“导出 HTML”
++- **THEN** 系统 SHALL 执行完整业务校验
++- **AND** 校验失败时系统 MUST NOT 下载 HTML 文件
++- **AND** 系统 SHALL 在当前校验或状态区域展示错误
++
++#### Scenario: 生成期间禁用重复点击
++- **WHEN** 系统正在生成 HTML
++- **THEN** “导出 HTML”按钮 SHALL 显示“生成 HTML...”
++- **AND** 用户 MUST NOT 能重复触发新的 HTML 导出
++
++#### Scenario: 生成 exportedProject
++- **WHEN** 完整校验通过并开始生成 HTML
++- **THEN** 系统 SHALL 基于当前项目深拷贝生成 `exportedProject`
++- **AND** 系统 SHALL 将 `exportedProject.scenes[*].image.url` 替换为对应图片的 `data:image/png;base64,...` URL
++- **AND** 系统 MUST NOT 将 data URL 回写到编辑器当前项目
++
++#### Scenario: 保持 project.json 数据契约
++- **WHEN** 用户保存或导出 `project.json`
++- **THEN** `project.json` SHALL 继续保存 `docs/img/...` 相对图片路径
++- **AND** `project.json` MUST NOT 因 HTML 导出能力而包含图片二进制或 data URL
++
++#### Scenario: 导出成功下载 HTML
++- **WHEN** HTML 生成成功
++- **THEN** 系统 SHALL 下载文件名为 `interactive-map.html` 的单页 HTML
++- **AND** 导出成功 MUST NOT 改变当前项目的 `dirty` 状态
++- **AND** 导出成功 MUST NOT 退出预览模式
++
++#### Scenario: 导出失败保持当前状态
++- **WHEN** 图片 fetch、Blob 转 data URL 或 HTML 生成失败
++- **THEN** 系统 MUST NOT 下载 HTML 文件
++- **AND** 系统 MUST NOT 修改当前项目数据
++- **AND** 系统 MUST NOT 改变 `dirty`
++- **AND** 系统 MUST NOT 退出预览模式
++- **AND** 系统 MUST NOT 清空预览历史
++- **AND** 系统 SHALL 展示失败原因
++
++### Requirement: 单页 HTML 只读 Viewer
++
++导出的 `interactive-map.html` SHALL 提供只读 Viewer，用于复现当前内置预览的核心交互，并且不得暴露编辑器能力。
++
++#### Scenario: HTML 打开后渲染预览框架
++- **WHEN** 用户在浏览器中打开 `interactive-map.html`
++- **THEN** HTML SHALL 显示顶部信息栏
++- **AND** 顶部信息栏 SHALL 展示项目标题、Scene 总数、当前 Scene 名称和回退按钮
++- **AND** HTML SHALL 显示左侧 Scene 图片列表
++- **AND** HTML SHALL 显示 Leaflet 图片画布
++
++#### Scenario: HTML 默认进入起始 Scene
++- **WHEN** HTML Viewer 初始化完成
++- **THEN** 系统 SHALL 默认显示 `startSceneId` 指向的 Scene
++- **AND** 系统 SHALL 对该 Scene 图片执行整图显示
++
++#### Scenario: HTML 使用 CDN 加载 Leaflet
++- **WHEN** HTML Viewer 初始化
++- **THEN** HTML SHALL 通过 CDN 加载 Leaflet JS/CSS
++- **AND** HTML 不要求完全离线运行
++- **AND** CDN 加载失败时 HTML SHALL 显示可理解的加载失败状态
++
++#### Scenario: HTML 不依赖本地图片资源
++- **WHEN** HTML Viewer 渲染 Scene 图片
++- **THEN** Leaflet `ImageOverlay` SHALL 使用 `SceneImage.url` 中的 data URL
++- **AND** HTML 运行时 MUST NOT 通过 `/assets/docs-img/...` 加载图片
++- **AND** HTML 运行时 MUST NOT 通过 `docs/img/...` 加载图片
++
++#### Scenario: HTML 支持 Scene 列表选择
++- **WHEN** 用户点击左侧 Scene 图片列表中的任一 Scene
++- **THEN** Viewer SHALL 切换到该 Scene
++- **AND** Viewer SHALL 记录切换前的 Scene、视图中心和缩放到回退历史
++
++#### Scenario: HTML 支持热点跳转
++- **WHEN** 用户点击带 `scene` action 的热点区域
++- **THEN** Viewer SHALL 切换到 `targetSceneId` 指向的 Scene
++- **AND** 如果 action 没有有效 `focusAnchorId`，Viewer SHALL 对目标 Scene 执行整图显示
++- **AND** Viewer SHALL 记录跳转前的 Scene、视图中心和缩放到回退历史
++
++#### Scenario: HTML 支持聚焦目标锚点
++- **WHEN** 用户点击的 `scene` action 包含有效 `focusAnchorId`
++- **THEN** Viewer SHALL 切换到目标 Scene
++- **AND** Viewer SHALL 聚焦到目标锚点的 `x/y` 和 `zoom`
++
++#### Scenario: HTML 支持回退
++- **WHEN** 回退历史非空且用户点击回退按钮
++- **THEN** Viewer SHALL 返回上一条历史中的 Scene
++- **AND** Viewer SHALL 恢复该历史记录中的视图中心和缩放
++
++#### Scenario: HTML 热点默认透明
++- **WHEN** Viewer 处于只读预览状态
++- **THEN** 热点区域 SHALL 默认全透明
++- **AND** 用户鼠标悬停热点区域时 SHALL 显示可点击状态和手型光标
++
++#### Scenario: HTML 不提供编辑能力
++- **WHEN** 用户打开导出的 HTML
++- **THEN** HTML MUST NOT 显示属性面板
++- **AND** 用户 MUST NOT 能新增热点
++- **AND** 用户 MUST NOT 能拖动锚点
++- **AND** 用户 MUST NOT 能删除锚点
++- **AND** 用户 MUST NOT 能保存、导入或再次导出项目
++
++#### Scenario: HTML 忽略非 scene action
++- **WHEN** 导出项目中存在历史 `panel` 或 `url` action
++- **THEN** Viewer MUST NOT 执行该 action
++- **AND** Viewer MUST NOT 因不支持的 action 崩溃
++
++#### Scenario: HTML 安全文本渲染
++- **WHEN** Viewer 渲染项目标题、Scene 名称或锚点标题
++- **THEN** Viewer SHALL 使用转义后的文本渲染方式
++- **AND** 项目文本 MUST NOT 被作为 HTML 执行
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:56:37Z)**_
+
+design 和 spec 已经写好。下一步生成 tasks，把实现拆成导出模块、Viewer 模板、UI 接入、错误处理和验证几块。
+
+_**Agent (gpt-5.5 2026-05-08 14:56:37Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec status --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 973ef5
+Wall time: 1.0012 seconds
+Process running with session ID 81679
+Original token count: 134
+Output:
+{
+  "changeName": "add-single-html-preview-export",
+  "schemaName": "spec-driven",
+  "isComplete": false,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done"
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "done"
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "done"
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "ready"
+    }
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:56:37Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec instructions tasks --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 4f893f
+Wall time: 1.0012 seconds
+Process running with session ID 23281
+Original token count: 566
+Output:
+Unknown artifact ID in rules: "spec". Valid IDs for schema "spec-driven": design, proposal, specs, tasks
+{
+  "changeName": "add-single-html-preview-export",
+  "artifactId": "tasks",
+  "schemaName": "spec-driven",
+  "changeDir": "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export",
+  "outputPath": "tasks.md",
+  "description": "Implementation checklist with trackable tasks",
+  "instruction": "Create the task list that breaks down the implementation work.\n\n**IMPORTANT: Follow the template below exactly.** The apply phase parses\ncheckbox format to track progress. Tasks not using `- [ ]` won't be tracked.\n\nGuidelines:\n- Group related tasks under ## numbered headings\n- Each task MUST be a checkbox: `- [ ] X.Y Task description`\n- Tasks should be small enough to complete in one session\n- Order tasks by dependency (what must be done first?)\n\nExample:\n```\n## 1. Setup\n\n- [ ] 1.1 Create new module structure\n- [ ] 1.2 Add dependencies to package.json\n\n## 2. Core Implementation\n\n- [ ] 2.1 Implement data export function\n- [ ] 2.2 Add CSV formatting utilities\n```\n\nReference specs for what needs to be built, design for how to build it.\nEach task should be verifiable - you know when it's done.\n",
+  "context": "OpenSpec artifacts should be written primarily in Simplified Chinese.\nUse English only for code identifiers, API names, file paths, commands,\nschema keywords, protocol names, and short technical terms that are clearer\nor standard in English.",
+  "rules": [
+    "主要使用简体中文撰写任务描述和检查项。",
+    "命令、文件路径、函数名、配置键和代码标识保持原文。"
+  ],
+  "template": "## 1. <!-- Task Group Name -->\n\n- [ ] 1.1 <!-- Task description -->\n- [ ] 1.2 <!-- Task description -->\n\n## 2. <!-- Task Group Name -->\n\n- [ ] 2.1 <!-- Task description -->\n- [ ] 2.2 <!-- Task description -->\n",
+  "dependencies": [
+    {
+      "id": "specs",
+      "done": true,
+      "path": "specs/**/*.md",
+      "description": "Detailed specifications for the change"
+    },
+    {
+      "id": "design",
+      "done": true,
+      "path": "design.md",
+      "description": "Technical design document with implementation details"
+    }
+  ],
+  "unlocks": []
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:56:37Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' openspec/changes/add-single-html-preview-export/proposal.md && sed -n '1,260p' openspec/changes/add-single-html-preview-export/design.md && sed -n '1,260p' openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 925cf3
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 3081
+Output:
+## Why
+
+当前 MVP 已经具备内置只读预览，但预览效果仍依赖编辑器应用、`docs/img` 原始图片目录和本地服务。用户需要一个更容易分享和演示的交付物：在预览页一键导出单个 HTML 文件，让接收方无需运行项目即可查看当前图片跳转效果。
+
+## What Changes
+
+- 在预览页面新增“导出 HTML”入口，导出期间显示“生成 HTML...”并禁止重复点击。
+- 导出前复用完整业务校验；校验失败不下载文件。
+- 生成 `interactive-map.html`，内嵌当前项目配置和所有 Scene 图片的 base64 data URL。
+- 为 HTML 导出生成独立 `exportedProject`，将 `scenes[*].image.url` 替换为 data URL，但不回写编辑器当前项目。
+- 导出的 HTML 使用轻量只读 Viewer，支持项目标题、Scene 数量、当前 Scene、Scene 列表、Leaflet 画布、热点跳转和回退。
+- 导出的 HTML 允许通过 CDN 加载 Leaflet JS/CSS，不要求完全离线。
+- 导出失败时不改变 `dirty`、不修改当前项目、不退出预览模式、不清空预览历史。
+- 保持当前 `project.json` 保存/导出逻辑不变，仍不写入图片二进制或 data URL。
+
+## Capabilities
+
+### New Capabilities
+
+无。
+
+### Modified Capabilities
+
+- `leaflet-image-canvas`: 增加从内置只读预览导出单页 HTML 预览交付物的需求。
+
+## Impact
+
+- 影响 `src/App.tsx` 顶部工具栏和预览模式状态，新增导出 HTML 入口和生成中状态。
+- 新增 HTML 导出模块，负责完整校验、图片 fetch、Blob 转 data URL、`exportedProject` 生成、HTML 字符串生成和下载。
+- 新增轻量 Viewer template/runtime，用于导出的 HTML 文件中复现当前只读预览核心交互。
+- 可能新增针对 HTML 生成、data URL 替换和导出失败路径的单元测试。
+- 不引入新的本地后端接口；导出读取现有 `assetResolver` 解析后的图片 URL。
+- 导出 HTML 依赖 Leaflet CDN 可用，完全离线版本作为后续扩展。
+## Context
+
+现有应用已经有两类导出能力：保存/导出 `project.json`，以及编辑器内置只读预览。`project.json` 导出保持配置纯净，不包含图片二进制、data URL 或运行时 URL；内置预览依赖当前 React 应用、`assetResolver` 和本地服务提供的 `/assets/docs-img/...` 图片资源。
+
+本变更要新增第三种交付形态：从预览页导出一个单独的 `interactive-map.html`。该 HTML 内嵌项目配置和图片 data URL，允许通过 CDN 加载 Leaflet JS/CSS，打开后提供和当前内置预览一致的只读核心交互。
+
+关键约束：
+
+- 导出入口在预览模式显示。
+- 导出的 HTML 不依赖 `docs/img`、`/assets/docs-img/...` 或本地开发服务器加载图片。
+- 导出的 HTML 允许依赖 Leaflet CDN，因此不是完全离线版本。
+- 当前编辑器内的 `project` 不能被导出过程污染；`project.json` 仍保存原始相对图片路径。
+- 导出失败不能改变 `dirty`、不能退出预览、不能清空预览历史。
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- 在预览页提供“导出 HTML”能力。
+- 生成 `interactive-map.html`，内嵌只读 Viewer runtime、当前项目配置和 base64 图片。
+- 为 HTML 导出生成 `exportedProject`，将 `scenes[*].image.url` 替换为 data URL。
+- 在导出 HTML 中提供顶部信息栏、Scene 列表、Leaflet 图片画布、透明热点、`scene` action 跳转和回退。
+- 复用完整业务校验，并增加图片 fetch / data URL 转换失败处理。
+- 导出过程中显示“生成 HTML...”，避免重复点击。
+
+**Non-Goals:**
+
+- 不实现 zip 导出。
+- 不实现完全离线 Leaflet 内嵌版本。
+- 不导出编辑器 React 应用。
+- 不支持导出 HTML 中的编辑能力。
+- 不在导出 HTML 中执行 `panel` 或 `url` action。
+- 不做图片压缩、瓦片化或按 Scene 选择导出。
+
+## Decisions
+
+### 1. 使用轻量 Viewer template，而不是导出完整 React 应用
+
+导出 HTML 只需要只读预览，不需要编辑、导入、保存、属性面板和 React 状态树。使用轻量 template 可以降低文件复杂度，也避免暴露编辑功能。
+
+替代方案是把 Vite 构建产物和当前 React 应用打进 HTML；这会带来更大体积和更多状态分支，也难以保证导出后只读边界。
+
+### 2. `exportedProject.scenes[*].image.url` 直接替换为 data URL
+
+导出时基于当前 `project` 深拷贝生成 `exportedProject`，逐个 Scene 读取运行时图片 Blob 并转为 data URL，然后把 `SceneImage.url` 替换为该 data URL。这样导出 Viewer 不需要额外的 `imageDataUrlMap` 解析层，仍可用 `scene.image.width/height` 和现有像素坐标模型渲染热点。
+
+编辑器当前项目不变，保存/导出 `project.json` 仍写 `docs/img/...` 相对路径，避免破坏既有数据契约。
+
+### 3. Leaflet JS/
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:57:33Z)**_
+
+我会继续用 `openspec-propose` 的产物流程把这个需求落成 change：补齐 tasks，并跑一次严格校验，确保 proposal/design/spec/tasks 都闭合。
+
+_**Agent (gpt-5.5 2026-05-08 14:57:33Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: cfb01c
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:57:33Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 78ac04
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:57:33Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,220p' openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 991723
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1397
+Output:
+## ADDED Requirements
+
+### Requirement: 导出单页 HTML 预览
+
+系统 SHALL 支持用户从预览页面导出一个单独的 `interactive-map.html` 文件，该文件内嵌当前项目配置和所有 Scene 图片的 data URL，并通过 CDN 加载 Leaflet 以呈现只读预览交互。
+
+#### Scenario: 预览页面显示 HTML 导出入口
+- **WHEN** 系统处于预览模式
+- **THEN** 顶部工具栏 SHALL 显示“导出 HTML”入口
+- **AND** 编辑模式下该入口 MAY 不显示
+
+#### Scenario: 导出前执行完整校验
+- **WHEN** 用户点击“导出 HTML”
+- **THEN** 系统 SHALL 执行完整业务校验
+- **AND** 校验失败时系统 MUST NOT 下载 HTML 文件
+- **AND** 系统 SHALL 在当前校验或状态区域展示错误
+
+#### Scenario: 生成期间禁用重复点击
+- **WHEN** 系统正在生成 HTML
+- **THEN** “导出 HTML”按钮 SHALL 显示“生成 HTML...”
+- **AND** 用户 MUST NOT 能重复触发新的 HTML 导出
+
+#### Scenario: 生成 exportedProject
+- **WHEN** 完整校验通过并开始生成 HTML
+- **THEN** 系统 SHALL 基于当前项目深拷贝生成 `exportedProject`
+- **AND** 系统 SHALL 将 `exportedProject.scenes[*].image.url` 替换为对应图片的 `data:image/png;base64,...` URL
+- **AND** 系统 MUST NOT 将 data URL 回写到编辑器当前项目
+
+#### Scenario: 保持 project.json 数据契约
+- **WHEN** 用户保存或导出 `project.json`
+- **THEN** `project.json` SHALL 继续保存 `docs/img/...` 相对图片路径
+- **AND** `project.json` MUST NOT 因 HTML 导出能力而包含图片二进制或 data URL
+
+#### Scenario: 导出成功下载 HTML
+- **WHEN** HTML 生成成功
+- **THEN** 系统 SHALL 下载文件名为 `interactive-map.html` 的单页 HTML
+- **AND** 导出成功 MUST NOT 改变当前项目的 `dirty` 状态
+- **AND** 导出成功 MUST NOT 退出预览模式
+
+#### Scenario: 导出失败保持当前状态
+- **WHEN** 图片 fetch、Blob 转 data URL 或 HTML 生成失败
+- **THEN** 系统 MUST NOT 下载 HTML 文件
+- **AND** 系统 MUST NOT 修改当前项目数据
+- **AND** 系统 MUST NOT 改变 `dirty`
+- **AND** 系统 MUST NOT 退出预览模式
+- **AND** 系统 MUST NOT 清空预览历史
+- **AND** 系统 SHALL 展示失败原因
+
+### Requirement: 单页 HTML 只读 Viewer
+
+导出的 `interactive-map.html` SHALL 提供只读 Viewer，用于复现当前内置预览的核心交互，并且不得暴露编辑器能力。
+
+#### Scenario: HTML 打开后渲染预览框架
+- **WHEN** 用户在浏览器中打开 `interactive-map.html`
+- **THEN** HTML SHALL 显示顶部信息栏
+- **AND** 顶部信息栏 SHALL 展示项目标题、Scene 总数、当前 Scene 名称和回退按钮
+- **AND** HTML SHALL 显示左侧 Scene 图片列表
+- **AND** HTML SHALL 显示 Leaflet 图片画布
+
+#### Scenario: HTML 默认进入起始 Scene
+- **WHEN** HTML Viewer 初始化完成
+- **THEN** 系统 SHALL 默认显示 `startSceneId` 指向的 Scene
+- **AND** 系统 SHALL 对该 Scene 图片执行整图显示
+
+#### Scenario: HTML 使用 CDN 加载 Leaflet
+- **WHEN** HTML Viewer 初始化
+- **THEN** HTML SHALL 通过 CDN 加载 Leaflet JS/CSS
+- **AND** HTML 不要求完全离线运行
+- **AND** CDN 加载失败时 HTML SHALL 显示可理解的加载失败状态
+
+#### Scenario: HTML 不依赖本地图片资源
+- **WHEN** HTML Viewer 渲染 Scene 图片
+- **THEN** Leaflet `ImageOverlay` SHALL 使用 `SceneImage.url` 中的 data URL
+- **AND** HTML 运行时 MUST NOT 通过 `/assets/docs-img/...` 加载图片
+- **AND** HTML 运行时 MUST NOT 通过 `docs/img/...` 加载图片
+
+#### Scenario: HTML 支持 Scene 列表选择
+- **WHEN** 用户点击左侧 Scene 图片列表中的任一 Scene
+- **THEN** Viewer SHALL 切换到该 Scene
+- **AND** Viewer SHALL 记录切换前的 Scene、视图中心和缩放到回退历史
+
+#### Scenario: HTML 支持热点跳转
+- **WHEN** 用户点击带 `scene` action 的热点区域
+- **THEN** Viewer SHALL 切换到 `targetSceneId` 指向的 Scene
+- **AND** 如果 action 没有有效 `focusAnchorId`，Viewer SHALL 对目标 Scene 执行整图显示
+- **AND** Viewer SHALL 记录跳转前的 Scene、视图中心和缩放到回退历史
+
+#### Scenario: HTML 支持聚焦目标锚点
+- **WHEN** 用户点击的 `scene` action 包含有效 `focusAnchorId`
+- **THEN** Viewer SHALL 切换到目标 Scene
+- **AND** Viewer SHALL 聚焦到目标锚点的 `x/y` 和 `zoom`
+
+#### Scenario: HTML 支持回退
+- **WHEN** 回退历史非空且用户点击回退按钮
+- **THEN** Viewer SHALL 返回上一条历史中的 Scene
+- **AND** Viewer SHALL 恢复该历史记录中的视图中心和缩放
+
+#### Scenario: HTML 热点默认透明
+- **WHEN** Viewer 处于只读预览状态
+- **THEN** 热点区域 SHALL 默认全透明
+- **AND** 用户鼠标悬停热点区域时 SHALL 显示可点击状态和手型光标
+
+#### Scenario: HTML 不提供编辑能力
+- **WHEN** 
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:57:36Z)**_
+
+我看到 delta spec 里还有两个表述需要收紧：一个是编辑模式下按钮是否显示，另一个是 CDN 依赖的离线语义。我先把这两处改成确定的验收条件，再补任务清单。
+
+_**Agent (gpt-5.5 2026-05-08 14:57:39Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md`**
+
+```diff
+@@
+ - **WHEN** 系统处于预览模式
+ - **THEN** 顶部工具栏 SHALL 显示“导出 HTML”入口
+-- **AND** 编辑模式下该入口 MAY 不显示
++- **AND** 编辑模式下该入口 SHALL NOT 显示
+@@
+ - **WHEN** HTML Viewer 初始化
+ - **THEN** HTML SHALL 通过 CDN 加载 Leaflet JS/CSS
+-- **AND** HTML 不要求完全离线运行
++- **AND** HTML SHALL 允许依赖网络访问 CDN
+ - **AND** CDN 加载失败时 HTML SHALL 显示可理解的加载失败状态
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:57:56Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `openspec/changes/add-single-html-preview-export/tasks.md`**
+
+```diff
++## 1. 导出数据与 HTML 生成
++
++- [ ] 1.1 新增 HTML 导出模块，定义从当前项目生成单页 HTML 的入口。
++- [ ] 1.2 实现图片资源读取流程：通过现有图片路径解析逻辑获取 Blob，并将 Blob 转成 `data:image/png;base64,...`。
++- [ ] 1.3 实现 `exportedProject` 深拷贝生成逻辑，将 `scenes[*].image.url` 替换为 data URL，且不修改当前 `project`。
++- [ ] 1.4 实现安全 JSON 序列化，避免 `</script>` 或特殊字符破坏导出 HTML。
++- [ ] 1.5 实现 `interactive-map.html` 下载逻辑，文件名固定为 `interactive-map.html`。
++
++## 2. 只读 Viewer Template
++
++- [ ] 2.1 新增单页 HTML Viewer template，包含 Viewer CSS、Leaflet CDN 链接和 Viewer runtime。
++- [ ] 2.2 实现 Viewer 顶部信息栏：项目标题、Scene 总数、当前 Scene 名称和回退按钮。
++- [ ] 2.3 实现 Viewer 左侧 Scene 列表，支持点击切换 Scene 并记录回退历史。
++- [ ] 2.4 实现 Leaflet 初始化、`L.CRS.Simple`、`ImageOverlay`、bounds、fitBounds、拖拽、滚轮缩放和双击缩放。
++- [ ] 2.5 实现热点矩形渲染：默认透明、悬停显示可点击状态、点击执行 `scene` action。
++- [ ] 2.6 实现 `focusAnchorId` 聚焦和回退视图恢复。
++- [ ] 2.7 实现 CDN Leaflet 加载失败提示。
++- [ ] 2.8 确保 Viewer 不提供新增、拖动、删除、保存、导入或导出能力，并忽略 `panel/url` action。
++
++## 3. 编辑器接入与状态处理
++
++- [ ] 3.1 在预览模式顶部工具栏新增“导出 HTML”按钮，编辑模式不显示该入口。
++- [ ] 3.2 新增 `htmlExporting` 或等价状态，生成期间显示“生成 HTML...”并禁用重复点击。
++- [ ] 3.3 点击导出 HTML 时复用完整业务校验，失败时不下载文件并展示校验错误。
++- [ ] 3.4 导出失败时展示错误原因，且不改变 `dirty`、`project`、`mode` 或 `previewHistory`。
++- [ ] 3.5 导出成功时下载 HTML，且不改变 `dirty` 和当前预览状态。
++
++## 4. 测试与验收
++
++- [ ] 4.1 为 `exportedProject` 生成添加单元测试：图片 URL 替换为 data URL，原项目不被修改。
++- [ ] 4.2 为安全 JSON 序列化添加测试，覆盖 `</script>` 和特殊字符。
++- [ ] 4.3 为图片读取或 data URL 转换失败添加测试，验证不会下载且状态不被污染。
++- [ ] 4.4 为 HTML 字符串添加测试，验证包含 Leaflet CDN、顶部栏容器、Viewer runtime 和 data URL 图片。
++- [ ] 4.5 手动或自动验证导出的 HTML 在停止本地开发服务器后可打开、显示图片、切换 Scene、点击热点跳转并回退。
++- [ ] 4.6 运行 `npm run typecheck`、`npm test`、`npm run build`。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:58:00Z)**_
+
+现在 proposal、design、spec delta 和 tasks 都已经落盘。我会跑 OpenSpec 的状态检查和严格校验，确认这个变更可以进入实现阶段。
+
+_**Agent (gpt-5.5 2026-05-08 14:58:01Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec status --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: cf4067
+Wall time: 1.0021 seconds
+Process running with session ID 87452
+Original token count: 134
+Output:
+{
+  "changeName": "add-single-html-preview-export",
+  "schemaName": "spec-driven",
+  "isComplete": true,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done"
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "done"
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "done"
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "done"
+    }
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:58:01Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npx openspec validate add-single-html-preview-export --strict`</summary>
+```
+Chunk ID: 4c4cd1
+Wall time: 1.0021 seconds
+Process running with session ID 81865
+Original token count: 13
+Output:
+Change 'add-single-html-preview-export' is valid
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:58:06Z)**_
+
+严格校验已经通过，`status` 也显示该 change 的所有必需产物完成。我再确认两个命令都完全退出，然后给你汇总文件位置。
+
+_**Agent (gpt-5.5 2026-05-08 14:58:06Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: f66d0e
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:58:06Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 3371c1
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:58:06Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `pwd`</summary>
+```
+Chunk ID: b8fc36
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 8
+Output:
+/Users/logo/self_repo/imghotpod
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 14:58:12Z)**_
+
+已根据 `docs/prd/单页 HTML 预览导出.md` 使用 `$openspec-propose` 转化为 OpenSpec change：`add-single-html-preview-export`。
+
+产物已生成并校验通过：
+
+- [proposal.md](/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/proposal.md)
+- [design.md](/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/design.md)
+- [spec.md](/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md)
+- [tasks.md](/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/tasks.md)
+
+校验结果：`npx openspec validate add-single-html-preview-export --strict` 通过。  
+当前 change 已满足 apply 前置要求，可以进入 `$openspec-apply-change` 实现阶段。
+
+---
+
+_**User (2026-05-08 15:04:11Z)**_
+
+好的 我们在当前的这个基础上 需要实现一个我们的新的需求 就是如何实现将我们的当前的逻辑 可以转化为在obsidian中的扩展插件的逻辑   实现这个当前的我们的mvp的完整的流程? 包括编辑模式 以及预览模式 和到处单个页面的逻辑 相关obsidian的插件开发的文档 https://docs.obsidian.md/  https://docs.obsidian.md/Plugins/Getting+started/Build+a+plugin  https://github.com/obsidianmd/obsidian-sample-plugin
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 15:04:23Z)**_
+
+我会先看当前项目的技术结构和数据模型，再对照 Obsidian 插件的官方形态判断迁移边界。这个需求涉及平台适配，不适合直接把 Web App 原样塞进去，需要先确认哪些逻辑可复用、哪些要改成 Obsidian 的 View/Command/File API。
+
+_**Agent (gpt-5.5 2026-05-08 15:04:23Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `rg --files`</summary>
+```
+Chunk ID: 982262
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 408
+Output:
+src/lib/project.test.ts
+src/lib/actionRunner.ts
+src/lib/types.ts
+src/lib/assetResolver.ts
+src/lib/imageManifest.ts
+src/lib/assets.ts
+src/lib/coordinates.ts
+src/lib/project.ts
+src/lib/validation.ts
+src/components/InspectorPanel.tsx
+src/components/LeafletCanvas.tsx
+src/components/SceneRail.tsx
+src/styles.css
+src/main.tsx
+src/App.tsx
+openspec/config.yaml
+openspec/changes/add-single-html-preview-export/proposal.md
+openspec/changes/add-single-html-preview-export/design.md
+openspec/changes/add-single-html-preview-export/tasks.md
+openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/proposal.md
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/design.md
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/tasks.md
+openspec/changes/archive/2026-05-08-add-leaflet-image-canvas-mvp/specs/leaflet-image-canvas/spec.md
+openspec/specs/leaflet-image-canvas/spec.md
+vitest.config.ts
+vite.config.ts
+tsconfig.json
+package.json
+package-lock.json
+docs/prd/Leaflet 图片画布.md
+docs/prd/单页 HTML 预览导出.md
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (6).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (7).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_18 (1).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_20 (8).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_18 (2).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (3).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (4).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (5).png
+docs/refer/refer.md
+server/index.ts
+index.html
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:04:23Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,240p' package.json`</summary>
+```
+Chunk ID: 0ef07b
+Wall time: 0.0001 seconds
+Process exited with code 0
+Original token count: 278
+Output:
+{
+  "name": "imghotpod",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "main": "server/index.ts",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "dev": "tsx server/index.ts",
+    "build": "npm run typecheck && vite build",
+    "preview": "NODE_ENV=production tsx server/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "leaflet": "^1.9.4",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/leaflet": "^1.9.21",
+    "@types/node": "^25.6.2",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "jsdom": "^29.1.1",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.11",
+    "vitest": "^4.1.5"
+  }
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:04:23Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,220p' openspec/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: b98dbe
+Wall time: 0.0002 seconds
+Process exited with code 0
+Original token count: 2552
+Output:
+## Purpose
+
+定义 Leaflet 图片画布 MVP 的正式能力边界：基于 `docs/img` 原始图片生成 Scene，支持框选热点、图片间跳转、内置只读预览、显式 `project.json` 保存/导入/导出，以及对应的数据校验和资源解析规则。
+
+## Requirements
+
+### Requirement: 基于 docs/img 全量生成 Scene
+
+系统 SHALL 使用 `docs/img` 目录下当前全部原始图片生成项目 Scene，每张图片对应一个独立 Scene。
+
+#### Scenario: 创建项目生成全部 Scene
+- **WHEN** 用户创建新项目
+- **THEN** 系统 SHALL 按 `docs/img` 目录排序读取当前全部图片并创建对应数量的 Scene
+- **AND** 当前目录包含 8 张图片时系统 SHALL 创建 8 个 Scene
+
+#### Scenario: 默认起始 Scene
+- **WHEN** 系统完成新项目初始化
+- **THEN** `startSceneId` SHALL 指向排序后的第一张图片对应的 Scene
+- **AND** 编辑器 SHALL 默认选中该 Scene
+
+#### Scenario: 图片路径来源
+- **WHEN** 系统生成 SceneImage
+- **THEN** `SceneImage.url` SHALL 保存指向 `docs/img` 原始图片的相对路径
+- **AND** 系统 MUST NOT 将图片二进制或 data URL 写入 `project.json`
+
+### Requirement: 通过资源解析层访问图片
+
+系统 SHALL 将项目数据中的图片相对路径解析为浏览器可访问 URL，并为后续 Node 本地文件服务器保留扩展点。
+
+#### Scenario: 解析 demo 图片路径
+- **WHEN** Scene 使用 `docs/img/example.png` 作为 `SceneImage.url`
+- **THEN** 系统 SHALL 通过 `assetResolver` 将其解析为运行时可访问 URL
+- **AND** Leaflet 渲染层 SHALL 使用解析后的 URL 加载图片
+
+#### Scenario: 项目数据不保存运行时 URL
+- **WHEN** 系统保存或导出 `project.json`
+- **THEN** `SceneImage.url` SHALL 保留稳定相对路径
+- **AND** 文件 MUST NOT 保存带端口、host 或临时 object URL 的运行时地址
+
+#### Scenario: 图片列表服务
+- **WHEN** Node TypeScript 本地服务可用
+- **THEN** 系统 SHOULD 提供图片列表接口或等价服务边界
+- **AND** 图片列表 SHALL 包含相对路径、运行时 URL、宽度、高度和可选 alt 信息
+
+### Requirement: 使用 Leaflet 渲染图片画布
+
+系统 SHALL 使用 Leaflet 的 `L.CRS.Simple` 和 `L.ImageOverlay` 将每个 Scene 图片渲染为可拖拽、可缩放的图片画布。
+
+#### Scenario: 渲染 Scene 图片
+- **WHEN** 用户打开或切换到任一 Scene
+- **THEN** 系统 SHALL 使用该 Scene 的图片路径和 bounds 渲染图片 overlay
+- **AND** bounds SHALL 使用 `[[0, 0], [image.height, image.width]]`
+
+#### Scenario: 拖拽和缩放图片
+- **WHEN** 用户在编辑模式或预览模式拖拽、滚轮缩放、双击缩放图片
+- **THEN** 系统 SHALL 更新 Leaflet 视图
+- **AND** 图片 SHALL 保持在配置的 bounds 约束内
+
+#### Scenario: select 模式下以 Sketch 风格平移图片
+- **WHEN** 编辑器处于编辑模式且 `selectedTool` 为 `select`
+- **THEN** 用户 SHALL 能通过鼠标左键拖拽平移图片
+- **AND** 用户 SHALL 能按住空格键进入抓手平移状态
+- **AND** 用户 SHALL 能使用 Mac 触控板双指滚动平移图片
+- **AND** 用户 SHALL 能按住 Option/Alt、Command/Meta 或 Ctrl 后滚动进行缩放
+
+#### Scenario: 适配容器
+- **WHEN** 用户打开或切换 Scene
+- **THEN** 系统 SHALL 对图片 bounds 执行 `fitBounds`
+- **AND** 系统 MUST NOT 使用固定 `initialView.zoom` 导致图片默认放大超出中间画布
+
+#### Scenario: Scene 列表收起和展开
+- **WHEN** 用户点击 Scene 列表收起按钮
+- **THEN** 左侧 Scene 面板 SHALL 收起为窄栏
+- **AND** Leaflet 图片画布 SHALL 自动扩展占用释放出的宽度
+- **WHEN** 用户点击展开按钮
+- **THEN** 系统 SHALL 恢复 Scene 列表
+
+#### Scenario: 编辑热点不改变当前缩放
+- **WHEN** 用户框选创建热点、选中热点或修改热点配置
+- **THEN** 系统 SHALL 保持当前 Leaflet 缩放和平移状态
+- **AND** 系统 MUST NOT 因为 Scene 数据更新而自动放大图片
+
+#### Scenario: 图片画布不遮挡属性面板
+- **WHEN** 编辑器显示右侧属性面板
+- **THEN** Leaflet 图片和交互 layer SHALL 被限制在中间画布区域内
+- **AND** 图片 layer MUST NOT 覆盖或遮挡右侧属性面板
+
+### Requirement: 使用图片像素坐标存储位置
+
+系统 SHALL 使用图片像素坐标 `x/y` 作为锚点和视角位置的项目存储格式。
+
+#### Scenario: 从 Leaflet 坐标保存锚点
+- **WHEN** 用户在地图上新增或拖动锚点
+- **THEN** 系统 SHALL 将 Leaflet 坐标转换为图片像素坐标
+- **AND** `anchor.x` SHALL 等于 Leaflet `lng` 的四舍五入值
+- **AND** `anchor.y` SHALL 等于 Leaflet `lat` 的四舍五入值
+
+#### Scenario: 从项目数据渲染锚点
+- **WHEN** 系统渲染已有锚点
+- **THEN** 系统 SHALL 将 `anchor.x/y` 转换为 Leaflet `latLng(y, x)`
+
+#### Scenario: 禁止存储 Lea
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:04:23Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,240p' openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 38f291
+Wall time: 0.0002 seconds
+Process exited with code 0
+Original token count: 1400
+Output:
+## ADDED Requirements
+
+### Requirement: 导出单页 HTML 预览
+
+系统 SHALL 支持用户从预览页面导出一个单独的 `interactive-map.html` 文件，该文件内嵌当前项目配置和所有 Scene 图片的 data URL，并通过 CDN 加载 Leaflet 以呈现只读预览交互。
+
+#### Scenario: 预览页面显示 HTML 导出入口
+- **WHEN** 系统处于预览模式
+- **THEN** 顶部工具栏 SHALL 显示“导出 HTML”入口
+- **AND** 编辑模式下该入口 SHALL NOT 显示
+
+#### Scenario: 导出前执行完整校验
+- **WHEN** 用户点击“导出 HTML”
+- **THEN** 系统 SHALL 执行完整业务校验
+- **AND** 校验失败时系统 MUST NOT 下载 HTML 文件
+- **AND** 系统 SHALL 在当前校验或状态区域展示错误
+
+#### Scenario: 生成期间禁用重复点击
+- **WHEN** 系统正在生成 HTML
+- **THEN** “导出 HTML”按钮 SHALL 显示“生成 HTML...”
+- **AND** 用户 MUST NOT 能重复触发新的 HTML 导出
+
+#### Scenario: 生成 exportedProject
+- **WHEN** 完整校验通过并开始生成 HTML
+- **THEN** 系统 SHALL 基于当前项目深拷贝生成 `exportedProject`
+- **AND** 系统 SHALL 将 `exportedProject.scenes[*].image.url` 替换为对应图片的 `data:image/png;base64,...` URL
+- **AND** 系统 MUST NOT 将 data URL 回写到编辑器当前项目
+
+#### Scenario: 保持 project.json 数据契约
+- **WHEN** 用户保存或导出 `project.json`
+- **THEN** `project.json` SHALL 继续保存 `docs/img/...` 相对图片路径
+- **AND** `project.json` MUST NOT 因 HTML 导出能力而包含图片二进制或 data URL
+
+#### Scenario: 导出成功下载 HTML
+- **WHEN** HTML 生成成功
+- **THEN** 系统 SHALL 下载文件名为 `interactive-map.html` 的单页 HTML
+- **AND** 导出成功 MUST NOT 改变当前项目的 `dirty` 状态
+- **AND** 导出成功 MUST NOT 退出预览模式
+
+#### Scenario: 导出失败保持当前状态
+- **WHEN** 图片 fetch、Blob 转 data URL 或 HTML 生成失败
+- **THEN** 系统 MUST NOT 下载 HTML 文件
+- **AND** 系统 MUST NOT 修改当前项目数据
+- **AND** 系统 MUST NOT 改变 `dirty`
+- **AND** 系统 MUST NOT 退出预览模式
+- **AND** 系统 MUST NOT 清空预览历史
+- **AND** 系统 SHALL 展示失败原因
+
+### Requirement: 单页 HTML 只读 Viewer
+
+导出的 `interactive-map.html` SHALL 提供只读 Viewer，用于复现当前内置预览的核心交互，并且不得暴露编辑器能力。
+
+#### Scenario: HTML 打开后渲染预览框架
+- **WHEN** 用户在浏览器中打开 `interactive-map.html`
+- **THEN** HTML SHALL 显示顶部信息栏
+- **AND** 顶部信息栏 SHALL 展示项目标题、Scene 总数、当前 Scene 名称和回退按钮
+- **AND** HTML SHALL 显示左侧 Scene 图片列表
+- **AND** HTML SHALL 显示 Leaflet 图片画布
+
+#### Scenario: HTML 默认进入起始 Scene
+- **WHEN** HTML Viewer 初始化完成
+- **THEN** 系统 SHALL 默认显示 `startSceneId` 指向的 Scene
+- **AND** 系统 SHALL 对该 Scene 图片执行整图显示
+
+#### Scenario: HTML 使用 CDN 加载 Leaflet
+- **WHEN** HTML Viewer 初始化
+- **THEN** HTML SHALL 通过 CDN 加载 Leaflet JS/CSS
+- **AND** HTML SHALL 允许依赖网络访问 CDN
+- **AND** CDN 加载失败时 HTML SHALL 显示可理解的加载失败状态
+
+#### Scenario: HTML 不依赖本地图片资源
+- **WHEN** HTML Viewer 渲染 Scene 图片
+- **THEN** Leaflet `ImageOverlay` SHALL 使用 `SceneImage.url` 中的 data URL
+- **AND** HTML 运行时 MUST NOT 通过 `/assets/docs-img/...` 加载图片
+- **AND** HTML 运行时 MUST NOT 通过 `docs/img/...` 加载图片
+
+#### Scenario: HTML 支持 Scene 列表选择
+- **WHEN** 用户点击左侧 Scene 图片列表中的任一 Scene
+- **THEN** Viewer SHALL 切换到该 Scene
+- **AND** Viewer SHALL 记录切换前的 Scene、视图中心和缩放到回退历史
+
+#### Scenario: HTML 支持热点跳转
+- **WHEN** 用户点击带 `scene` action 的热点区域
+- **THEN** Viewer SHALL 切换到 `targetSceneId` 指向的 Scene
+- **AND** 如果 action 没有有效 `focusAnchorId`，Viewer SHALL 对目标 Scene 执行整图显示
+- **AND** Viewer SHALL 记录跳转前的 Scene、视图中心和缩放到回退历史
+
+#### Scenario: HTML 支持聚焦目标锚点
+- **WHEN** 用户点击的 `scene` action 包含有效 `focusAnchorId`
+- **THEN** Viewer SHALL 切换到目标 Scene
+- **AND** Viewer SHALL 聚焦到目标锚点的 `x/y` 和 `zoom`
+
+#### Scenario: HTML 支持回退
+- **WHEN** 回退历史非空且用户点击回退按钮
+- **THEN** Viewer SHALL 返回上一条历史中的 Scene
+- **AND** Viewer SHALL 恢复该历史记录中的视图中心和缩放
+
+#### Scenario: HTML 热点默认透明
+- **WHEN** Viewer 处于只读预览状态
+- **THEN** 热点区域 SHALL 默认全透明
+- **AND** 用户鼠标悬停热点区域时 SHALL 显示可点击状态和手型光标
+
+#### Scenario: HTML 不提供编辑能力
+-
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:04:42Z)**_
+
+当前项目是 Vite + React + Leaflet 的单页应用，核心模型集中在 `src/lib`，交互主要在 `App.tsx` 和 `LeafletCanvas.tsx`。Obsidian 侧应当保留这些模型/校验/导出逻辑，把宿主能力替换成 Vault 文件读写、插件 View、Command 和 Notice。
+
+_**Agent (gpt-5.5 2026-05-08 15:04:42Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' src/lib/types.ts`</summary>
+```
+Chunk ID: b55a3c
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 444
+Output:
+export const SCHEMA_VERSION = "leaflet-image-canvas/v1";
+export const MIN_ZOOM = -4;
+export const MAX_ZOOM = 4;
+export const DEFAULT_ANCHOR_ZOOM = 1;
+
+export type ImageAsset = {
+  path: string;
+  url: string;
+  width: number;
+  height: number;
+  alt?: string;
+};
+
+export type SceneImage = {
+  url: string;
+  width: number;
+  height: number;
+  alt?: string;
+};
+
+export type ViewState = {
+  x: number;
+  y: number;
+  zoom: number;
+};
+
+export type AnchorStyle = {
+  color: string;
+  size: number;
+};
+
+export type HotspotRegion = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export type PanelAction = {
+  type: "panel";
+  content: {
+    title: string;
+    body: string;
+    imageUrl?: string;
+  };
+};
+
+export type SceneAction = {
+  type: "scene";
+  targetSceneId: string;
+  focusAnchorId?: string;
+};
+
+export type UrlAction = {
+  type: "url";
+  url: string;
+  openInNewTab: boolean;
+};
+
+export type AnchorAction = PanelAction | SceneAction | UrlAction;
+
+export type Anchor = {
+  id: string;
+  title: string;
+  description: string;
+  x: number;
+  y: number;
+  zoom?: number;
+  visibleMinZoom?: number;
+  visibleMaxZoom?: number;
+  region?: HotspotRegion;
+  style: AnchorStyle;
+  action: AnchorAction;
+};
+
+export type Scene = {
+  id: string;
+  name: string;
+  order: number;
+  image: SceneImage;
+  initialView?: ViewState;
+  anchors: Anchor[];
+};
+
+export type InteractiveMapProject = {
+  schemaVersion: typeof SCHEMA_VERSION;
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  startSceneId: string;
+  scenes: Scene[];
+};
+
+export type EditorMode = "edit" | "preview";
+export type EditorTool = "select" | "anchor";
+
+export type ValidationIssue = {
+  code: string;
+  path: string;
+  message: string;
+  severity: "error" | "warning";
+};
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:04:42Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' src/lib/project.ts`</summary>
+```
+Chunk ID: 7ba2d0
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1666
+Output:
+import { createCenteredView } from "./coordinates";
+import type { ImagePoint } from "./coordinates";
+import {
+  DEFAULT_ANCHOR_ZOOM,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  SCHEMA_VERSION,
+  type Anchor,
+  type AnchorAction,
+  type HotspotRegion,
+  type ImageAsset,
+  type ImageAsset as ProjectImageAsset,
+  type InteractiveMapProject,
+  type Scene
+} from "./types";
+
+function timestamp(): string {
+  return new Date().toISOString();
+}
+
+function padIndex(index: number): string {
+  return String(index + 1).padStart(2, "0");
+}
+
+function sceneNameFromPath(path: string, index: number): string {
+  const fallback = `Scene ${padIndex(index)}`;
+  const fileName = path.split("/").pop();
+  return fileName ? fileName.replace(/\.png$/i, "") : fallback;
+}
+
+function sceneId(index: number): string {
+  return `scene-${padIndex(index)}`;
+}
+
+export function createPanelAction(title = "新锚点"): AnchorAction {
+  return {
+    type: "panel",
+    content: {
+      title,
+      body: ""
+    }
+  };
+}
+
+export function createSceneAction(targetSceneId: string): AnchorAction {
+  return {
+    type: "scene",
+    targetSceneId,
+    focusAnchorId: undefined
+  };
+}
+
+export function createDefaultAnchor(scene: Scene, point: ImagePoint, index = scene.anchors.length + 1): Anchor {
+  return {
+    id: `${scene.id}-anchor-${String(index).padStart(2, "0")}`,
+    title: `锚点 ${index}`,
+    description: "",
+    x: Math.round(point.x),
+    y: Math.round(point.y),
+    zoom: DEFAULT_ANCHOR_ZOOM,
+    visibleMinZoom: MIN_ZOOM,
+    visibleMaxZoom: MAX_ZOOM,
+    style: {
+      color: "#1f7a62",
+      size: 18
+    },
+    action: createPanelAction(`锚点 ${index}`)
+  };
+}
+
+export function createHotspotAnchor(
+  scene: Scene,
+  region: HotspotRegion,
+  targetSceneId: string,
+  index = scene.anchors.length + 1
+): Anchor {
+  const x = Math.round(region.x + region.width / 2);
+  const y = Math.round(region.y + region.height / 2);
+
+  return {
+    id: `${scene.id}-hotspot-${String(index).padStart(2, "0")}`,
+    title: `热点 ${index}`,
+    description: "",
+    x,
+    y,
+    zoom: DEFAULT_ANCHOR_ZOOM,
+    visibleMinZoom: MIN_ZOOM,
+    visibleMaxZoom: MAX_ZOOM,
+    region: {
+      x: Math.round(region.x),
+      y: Math.round(region.y),
+      width: Math.round(region.width),
+      height: Math.round(region.height)
+    },
+    style: {
+      color: "#2d5f9a",
+      size: 16
+    },
+    action: createSceneAction(targetSceneId)
+  };
+}
+
+export function createProjectFromImages(images: ImageAsset[], now = timestamp()): InteractiveMapProject {
+  const scenes = images.map<Scene>((image, index) => ({
+    id: sceneId(index),
+    name: sceneNameFromPath(image.path, index),
+    order: index + 1,
+    image: {
+      url: image.path,
+      width: image.width,
+      height: image.height,
+      alt: image.alt
+    },
+    initialView: createCenteredView(image, 0),
+    anchors: []
+  }));
+
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: "project-leaflet-image-canvas",
+    title: "Leaflet 图片画布 MVP",
+    createdAt: now,
+    updatedAt: now,
+    startSceneId: scenes[0]?.id ?? "",
+    scenes
+  };
+}
+
+export function updateProject(project: InteractiveMapProject, patch: Partial<InteractiveMapProject>): InteractiveMapProject {
+  return {
+    ...project,
+    ...patch,
+    updatedAt: timestamp()
+  };
+}
+
+export function updateScene(
+  project: InteractiveMapProject,
+  sceneIdValue: string,
+  updater: (scene: Scene) => Scene
+): InteractiveMapProject {
+  return updateProject(project, {
+    scenes: project.scenes.map((scene) => (scene.id === sceneIdValue ? updater(scene) : scene))
+  });
+}
+
+export function addAnchor(project: InteractiveMapProject, sceneIdValue: string, anchor: Anchor): InteractiveMapProject {
+  return updateScene(project, sceneIdValue, (scene) => ({
+    ...scene,
+    anchors: [...scene.anchors, anchor]
+  }));
+}
+
+export function updateAnchor(
+  project: InteractiveMapProject,
+  sceneIdValue: string,
+  anchorId: string,
+  patch: Partial<Anchor>
+): InteractiveMapProject {
+  return updateScene(project, sceneIdValue, (scene) => ({
+    ...scene,
+    anchors: scene.anchors.map((anchor) => (anchor.id === anchorId ? { ...anchor, ...patch } : anchor))
+  }));
+}
+
+export function deleteAnchor(
+  project: InteractiveMapProject,
+  sceneIdValue: string,
+  anchorId: string
+): InteractiveMapProject {
+  return updateScene(project, sceneIdValue, (scene) => ({
+    ...scene,
+    anchors: scene.anchors.filter((anchor) => anchor.id !== anchorId)
+  }));
+}
+
+export function createActionForType(type: AnchorAction["type"], project: InteractiveMapProject): AnchorAction {
+  if (type === "scene") {
+    return {
+      type: "scene",
+      targetSceneId: project.startSceneId,
+      focusAnchorId: undefined
+    };
+  }
+
+  if (type === "url") {
+    return {
+      type: "url",
+      url: "",
+      openInNewTab: true
+    };
+  }
+
+  return createPanelAction();
+}
+
+export function applyImageAssetsToProject(
+  project: Interact
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:04:42Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' src/lib/assetResolver.ts`</summary>
+```
+Chunk ID: cd2acd
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 151
+Output:
+const DOCS_IMG_PREFIX = "docs/img/";
+const RUNTIME_URL_PATTERN = /^(https?:|blob:|data:)/i;
+
+export function isDocsImagePath(value: string): boolean {
+  return value.startsWith(DOCS_IMG_PREFIX) && value.toLowerCase().endsWith(".png");
+}
+
+export function resolveImageUrl(relativePath: string): string {
+  if (!isDocsImagePath(relativePath)) {
+    return relativePath;
+  }
+
+  const fileName = relativePath.slice(DOCS_IMG_PREFIX.length);
+  return `/assets/docs-img/${encodeURIComponent(fileName)}`;
+}
+
+export function isRuntimeImageUrl(value: string): boolean {
+  return RUNTIME_URL_PATTERN.test(value);
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:04:42Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,280p' src/App.tsx`</summary>
+```
+Chunk ID: 570986
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2061
+Output:
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+
+import { InspectorPanel } from "./components/InspectorPanel";
+import { LeafletCanvas, type FocusRequest, type ViewRequest } from "./components/LeafletCanvas";
+import { SceneRail } from "./components/SceneRail";
+import { resolveActionEffect } from "./lib/actionRunner";
+import { loadImageAssets } from "./lib/assets";
+import type { ImagePoint } from "./lib/coordinates";
+import { STATIC_IMAGE_ASSETS } from "./lib/imageManifest";
+import {
+  addAnchor,
+  applyImageAssetsToProject,
+  createHotspotAnchor,
+  createProjectFromImages,
+  deleteAnchor,
+  updateAnchor
+} from "./lib/project";
+import {
+  parseProjectJson,
+  serializeProject,
+  validateProject,
+  type ValidationMode
+} from "./lib/validation";
+import type {
+  Anchor,
+  EditorMode,
+  EditorTool,
+  HotspotRegion,
+  ImageAsset,
+  InteractiveMapProject,
+  Scene,
+  ValidationIssue,
+  ViewState
+} from "./lib/types";
+
+type PreviewReturnState = {
+  sceneId: string;
+  anchorId?: string;
+};
+
+type PreviewHistoryEntry = {
+  sceneId: string;
+  anchorId?: string;
+  view?: ViewState;
+};
+
+type PanelState = {
+  anchorId: string;
+  title: string;
+  body: string;
+  imageUrl?: string;
+};
+
+function downloadText(filename: string, text: string) {
+  const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function validate(project: InteractiveMapProject, images: ImageAsset[], mode: ValidationMode): ValidationIssue[] {
+  return validateProject(project, images, mode);
+}
+
+function getNextSceneId(project: InteractiveMapProject, sceneId: string): string {
+  const sceneIndex = project.scenes.findIndex((scene) => scene.id === sceneId);
+  if (sceneIndex < 0 || project.scenes.length === 0) {
+    return project.startSceneId;
+  }
+
+  return project.scenes[(sceneIndex + 1) % project.scenes.length]?.id ?? project.startSceneId;
+}
+
+function moveAnchorPatch(anchor: Anchor, point: ImagePoint, scene: Scene): Partial<Anchor> {
+  if (!anchor.region) {
+    return {
+      x: point.x,
+      y: point.y
+    };
+  }
+
+  const maxX = Math.max(0, scene.image.width - anchor.region.width);
+  const maxY = Math.max(0, scene.image.height - anchor.region.height);
+  const x = Math.round(Math.min(maxX, Math.max(0, point.x - anchor.region.width / 2)));
+  const y = Math.round(Math.min(maxY, Math.max(0, point.y - anchor.region.height / 2)));
+  const region = {
+    ...anchor.region,
+    x,
+    y
+  };
+
+  return {
+    region,
+    x: Math.round(region.x + region.width / 2),
+    y: Math.round(region.y + region.height / 2)
+  };
+}
+
+export function App() {
+  const [images, setImages] = useState<ImageAsset[]>(STATIC_IMAGE_ASSETS);
+  const [project, setProject] = useState<InteractiveMapProject>(() => createProjectFromImages(STATIC_IMAGE_ASSETS));
+  const [mode, setMode] = useState<EditorMode>("edit");
+  const [selectedTool, setSelectedTool] = useState<EditorTool>("select");
+  const [selectedSceneId, setSelectedSceneId] = useState(project.startSceneId);
+  const [selectedAnchorId, setSelectedAnchorId] = useState<string | undefined>();
+  const [dirty, setDirty] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | undefined>();
+  const [validationErrors, setValidationErrors] = useState<ValidationIssue[]>([]);
+  const [previewReturnState, setPreviewReturnState] = useState<PreviewReturnState | undefined>();
+  const [previewHistory, setPreviewHistory] = useState<PreviewHistoryEntry[]>([]);
+  const [sceneRailCollapsed, setSceneRailCollapsed] = useState(false);
+  const [panel, setPanel] = useState<PanelState | undefined>();
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | undefined>();
+  const [viewRequest, setViewRequest] = useState<ViewRequest | undefined>();
+  const [currentView, setCurrentView] = useState<ViewState | undefined>();
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadImageAssets().then((loadedImages) => {
+      if (cancelled) {
+        return;
+      }
+
+      setImages(loadedImages);
+      setProject((currentProject) => applyImageAssetsToProject(currentProject, loadedImages));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedScene = useMemo(
+    () => project.scenes.find((scene) => scene.id === selectedSceneId) ?? project.scenes[0],
+    [project.scenes, selectedSceneId]
+  );
+
+  const selectedAnchor = useMemo(
+    () => selectedScene?.anchors.find((anchor) => anchor.id === selectedAnchorId),
+    [selectedAnchorId, selectedScene]
+  );
+
+  const setProjectDirty = useCallback((updater: (current: InteractiveMapProject) => InteractiveMapProject) => {
+  
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:05:24Z)**_
+
+可以实现，但建议不是“把当前 Web App 直接搬进 Obsidian”，而是做一层 Obsidian 宿主适配。
+
+**核心结论**
+
+当前逻辑可以拆成三层：
+
+1. **可直接复用**
+   `src/lib/types.ts`、`project.ts`、`validation.ts`、`coordinates.ts`、`actionRunner.ts`、单页 HTML 导出生成逻辑。
+
+2. **需要适配**
+   图片发现、图片 URL 解析、项目保存/读取、HTML 文件输出。
+   这些要从当前的 `docs/img` + Express/Vite 逻辑，改成 Obsidian 的 Vault 文件 API。
+
+3. **需要重做宿主入口**
+   当前 `main.tsx` 挂载到浏览器 DOM；Obsidian 里应改成插件 `main.ts`，注册一个自定义 View，在 View 的容器里挂载 React App。
+
+**推荐 MVP 形态**
+
+做一个 Obsidian 插件：`obsidian-image-hotspot-canvas`
+
+用户流程：
+
+1. 用户在 Vault 中准备一个图片目录，比如：
+   `HotspotDemo/images/`
+
+2. 插件提供命令：
+   - `Create image canvas project`
+   - `Open image canvas project`
+   - `Export standalone HTML`
+
+3. 插件创建一个项目文件：
+   `HotspotDemo/project.imghotpod.json`
+
+4. 插件打开一个自定义 View：
+   - 编辑模式：框选热点、设置跳转图片、保存项目
+   - 预览模式：点击热点跳转、回退、选择 Scene
+   - 导出 HTML：把 Vault 图片读成 base64，生成单页 HTML 文件
+
+5. 导出结果写入 Vault：
+   `HotspotDemo/interactive-map.html`
+
+**Obsidian 侧架构**
+
+建议目录大致这样：
+
+```text
+obsidian-plugin/
+  manifest.json
+  main.ts
+  styles.css
+  src/
+    main.ts
+    ImageCanvasPlugin.ts
+    views/ImageCanvasView.ts
+    adapters/obsidianAssets.ts
+    adapters/obsidianProjectStore.ts
+    adapters/obsidianHtmlExport.ts
+    react/AppRoot.tsx
+    shared/
+      types.ts
+      project.ts
+      validation.ts
+      coordinates.ts
+      actionRunner.ts
+```
+
+当前仓库里的 `src/lib` 可以迁到 `shared/`。  
+当前 React 组件可以继续用，但要把浏览器专属逻辑抽走。
+
+**关键技术替换**
+
+| 当前 Web App | Obsidian 插件里 |
+|---|---|
+| `docs/img` 静态目录 | Vault 中用户选择的图片目录 |
+| `/assets/docs-img/...` | `app.vault.getResourcePath(TFile)` |
+| `downloadText()` 浏览器下载 | `app.vault.create()` / `app.vault.process()` 写入 Vault |
+| local dev server | Obsidian 插件运行环境 |
+| `src/main.tsx` | 插件 `main.ts` + 自定义 View |
+| 静态图片 manifest | 扫描 Vault 图片文件生成 Scene |
+| 浏览器 alert/error | `Notice` + View 内错误区域 |
+
+**图片数据流**
+
+编辑/预览时：
+
+```text
+Vault 图片文件
+  -> TFile
+  -> app.vault.getResourcePath(file)
+  -> Leaflet ImageOverlay 渲染
+```
+
+项目保存时：
+
+```text
+InteractiveMapProject
+  -> scenes[*].image.url 保存 Vault 相对路径
+  -> 写入 project.imghotpod.json
+```
+
+导出 HTML 时：
+
+```text
+project.imghotpod.json
+  -> 根据 scenes[*].image.url 找到 TFile
+  -> readBinary / ArrayBuffer
+  -> base64 data URL
+  -> exportedProject
+  -> standalone HTML
+  -> 写入 interactive-map.html
+```
+
+**实现建议**
+
+第一阶段只做桌面端 Obsidian MVP：
+
+- 使用官方 sample plugin 模板。
+- 插件注册一个自定义 View。
+- 先支持从 Vault 某个图片目录创建项目。
+- 项目 JSON 显式保存，不依赖插件内部 data store。
+- Leaflet 作为插件依赖打包进 `main.js`，不要在 Obsidian 内部 View 里依赖 CDN。
+- 单页 HTML 导出仍然可以按我们现有需求使用 CDN 加载 Leaflet。
+- 导出 HTML 时把图片嵌入 base64，不依赖 Vault 路径。
+
+**需要注意的点**
+
+Obsidian 官方文档建议插件使用 TypeScript，并从 sample plugin 构建；开发时插件放在 Vault 的 `.obsidian/plugins/...` 下运行。Vault 文件读写优先使用 Vault API，避免直接操作文件系统。参考：
+
+- Obsidian Build a plugin: https://docs.obsidian.md/Plugins/Getting%20started/Build%20a%20plugin
+- Obsidian Vault API: https://docs.obsidian.md/Plugins/Vault
+- Obsidian sample plugin: https://github.com/obsidianmd/obsidian-sample-plugin
+
+我建议下一步把这个整理成一个新的 PRD：`docs/prd/Obsidian 插件化.md`，然后再走 `$openspec-explore` 和 `$openspec-propose`。
+
+---
+
+_**User (2026-05-08 15:06:26Z)**_
+
+帮我们的上面的调研整为一个需求文档 放在docs/research目录下
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 15:06:35Z)**_
+
+我会把刚才的调研沉淀成一份 research 文档，放到 `docs/research`，内容聚焦迁移方案、数据流、Obsidian API 适配点和 MVP 边界。先确认目录状态，然后写文件。
+
+_**Agent (gpt-5.5 2026-05-08 15:06:35Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `ls -la docs`</summary>
+```
+Chunk ID: fd557b
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 63
+Output:
+total 0
+drwxr-xr-x@  5 logo  staff  160 May  8 12:38 .
+drwxr-xr-x@ 21 logo  staff  672 May  8 17:09 ..
+drwxr-xr-x@ 10 logo  staff  320 May  8 12:39 img
+drwxr-xr-x@  4 logo  staff  128 May  8 22:40 prd
+drwxr-xr-x@  3 logo  staff   96 May  8 11:40 refer
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:06:35Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `find docs -maxdepth 2 -type f | sort`</summary>
+```
+Chunk ID: 5917c7
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 137
+Output:
+docs/img/ChatGPT Image 2026年4月28日 14_04_18 (1).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_18 (2).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (3).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (4).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (5).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (6).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (7).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_20 (8).png
+docs/prd/Leaflet 图片画布.md
+docs/prd/单页 HTML 预览导出.md
+docs/refer/refer.md
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:06:38Z)**_
+
+`docs/research` 目录还不存在，我会新增目录并创建调研文档。文档会保持为需求调研，不直接进入 OpenSpec 变更。
+
+_**Agent (gpt-5.5 2026-05-08 15:06:39Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `mkdir -p docs/research`</summary>
+```
+Chunk ID: e9967e
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:07:37Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `docs/research/Obsidian 插件化调研.md`**
+
+```diff
++# Obsidian 插件化调研
++
++## 背景
++
++当前项目已经完成 Leaflet 图片画布 MVP 的核心流程：基于图片生成 Scene、框选热点、设置图片间跳转、编辑模式、预览模式、回退逻辑、保存 `project.json`，以及导出单页 HTML 预览。
++
++下一步需要评估：如何将当前 Web MVP 转化为 Obsidian 插件，让用户可以在 Obsidian Vault 内完成同样的完整流程。
++
++参考资料：
++
++- Obsidian Developer Docs: https://docs.obsidian.md/
++- Build a plugin: https://docs.obsidian.md/Plugins/Getting%20started/Build%20a%20plugin
++- Vault API: https://docs.obsidian.md/Plugins/Vault
++- Sample Plugin: https://github.com/obsidianmd/obsidian-sample-plugin
++
++## 调研结论
++
++可以实现 Obsidian 插件化，但不建议把当前 Web App 原样搬进 Obsidian。
++
++更合理的方式是将当前逻辑拆成三层：
++
++- 共享业务层：复用项目数据模型、坐标转换、校验、action 执行、单页 HTML 导出生成逻辑。
++- Obsidian 适配层：替换图片发现、图片 URL 解析、项目文件保存、HTML 文件输出。
++- 插件宿主层：使用 Obsidian Plugin、Command、Custom View、Notice 和 Vault API 提供入口与文件能力。
++
++## MVP 目标
++
++Obsidian 插件 MVP 需要支持完整流程验证：
++
++1. 用户在 Vault 中选择或配置一个图片目录。
++2. 插件基于目录中的图片创建项目 Scene。
++3. 插件在 Obsidian 自定义 View 中打开图片画布。
++4. 用户在编辑模式下框选热点区域。
++5. 用户为热点选择目标图片 Scene。
++6. 用户保存项目 JSON 到 Vault。
++7. 用户切换到预览模式验证跳转、回退和 Scene 选择。
++8. 用户导出单页 HTML，导出的 HTML 内嵌图片 data URL，可独立打开。
++
++## 推荐用户流程
++
++### 创建项目
++
++用户在 Vault 中准备图片目录，例如：
++
++```text
++HotspotDemo/images/
++```
++
++插件提供命令：
++
++```text
++Create image canvas project
++```
++
++执行后：
++
++- 插件扫描图片目录。
++- 每张图片生成一个 Scene。
++- 创建项目文件：
++
++```text
++HotspotDemo/project.imghotpod.json
++```
++
++### 打开项目
++
++插件提供命令：
++
++```text
++Open image canvas project
++```
++
++用户选择或从当前文件打开 `project.imghotpod.json` 后：
++
++- 插件打开自定义 View。
++- View 读取项目 JSON。
++- View 根据项目里的图片相对路径加载 Vault 图片。
++- 默认进入编辑模式。
++
++### 编辑模式
++
++编辑模式保留当前 MVP 的核心能力：
++
++- 左侧 Scene 列表。
++- 中间 Leaflet 图片画布。
++- 右侧热点属性面板。
++- select 模式平移图片。
++- anchor 模式左键框选热点区域。
++- 热点 action 仅支持 `scene` 跳转。
++- 目标 Scene 通过当前项目已有图片选择。
++- 保存按钮将项目写回 Vault JSON 文件。
++
++### 预览模式
++
++预览模式保留当前 MVP 的只读能力：
++
++- 禁止新增、拖动、删除或编辑热点。
++- 热点默认透明。
++- 鼠标悬停热点时显示手型和可点击状态。
++- 点击热点跳转到目标 Scene。
++- 支持回退到上一 Scene 和上一视图。
++- 支持从 Scene 列表直接选择任意图片预览。
++
++### 导出单页 HTML
++
++预览模式显示：
++
++```text
++导出 HTML
++```
++
++点击后：
++
++- 插件执行完整项目校验。
++- 插件读取项目中每张图片对应的 Vault 文件。
++- 插件将图片转为 base64 data URL。
++- 插件生成 `exportedProject`，不修改当前项目 JSON。
++- 插件生成单页 HTML。
++- 插件写入 Vault：
++
++```text
++HotspotDemo/interactive-map.html
++```
++
++导出的 HTML：
++
++- 内嵌项目 JSON。
++- 内嵌图片 data URL。
++- 可以通过 CDN 加载 Leaflet。
++- 支持只读预览、Scene 列表、热点跳转、回退。
++- 不提供编辑、保存、导入或再次导出能力。
++
++## 当前逻辑迁移评估
++
++### 可直接复用
++
++以下模块可以作为共享业务层迁移：
++
++```text
++src/lib/types.ts
++src/lib/project.ts
++src/lib/validation.ts
++src/lib/coordinates.ts
++src/lib/actionRunner.ts
++```
++
++这些模块主要处理：
++
++- 项目 Schema。
++- Scene 与 Anchor 数据结构。
++- 图片像素坐标。
++- 热点区域数据。
++- `scene` action。
++- 项目校验。
++- 数据更新。
++
++### 可部分复用
++
++以下模块或组件可以保留主体逻辑，但需要改造输入输出：
++
++```text
++src/App.tsx
++src/components/LeafletCanvas.tsx
++src/components/SceneRail.tsx
++src/components/InspectorPanel.tsx
++src/styles.css
++```
++
++需要改造点：
++
++- 不再从 `STATIC_IMAGE_ASSETS` 初始化项目。
++- 不再依赖浏览器下载。
++- 不再依赖 `/assets/docs-img/...`。
++- 保存和导入由 Obsidian Vault API 接管。
++- 错误提示同时写入 View 内状态和 Obsidian Notice。
++
++### 需要替换
++
++以下逻辑在 Obsidian 插件中需要替换：
++
++```text
++src/main.tsx
++src/lib/assets.ts
++src/lib/assetResolver.ts
++src/lib/imageManifest.ts
++server/index.ts
++```
++
++替换原因：
++
++- Obsidian 插件不需要 Express 本地服务。
++- 图片来源不是固定 `docs/img`。
++- 图片运行时 URL 应由 Obsidian 提供。
++- 插件入口不是浏览器 HTML，而是 Obsidian Plugin 主类。
++
++## Obsidian 插件架构建议
++
++建议以官方 sample plugin 为基础创建插件工程。
++
++推荐目录结构：
++
++```text
++obsidian-plugin/
++  manifest.json
++  main.ts
++  styles.css
++  src/
++    main.ts
++    ImageCanvasPlugin.ts
++    views/
++      ImageCanvasView.ts
++    adapters/
++      obsidianAssets.ts
++      obsidianProjectStore.ts
++      obsidianHtmlExport.ts
++    react/
++      AppRoot.tsx
++    shared/
++      types.ts
++      project.ts
++      validation.ts
++      coordinates.ts
++      actionRunner.ts
++```
++
++### Plugin 主类
++
++职责：
++
++- 注册命令。
++- 注册 ribbon icon。
++- 注册自定义 View。
++- 加载和保存插件设置。
++- 打开项目 View。
++
++建议命令：
++
++```text
++Create image canvas project
++Open image canvas project
++Export current image canvas as HTML
++```
++
++### 自定义 View
++
++职责：
++
++- 在 Obsidian Workspace 中承载 React 应用。
++- 接收当前项目文件路径。
++- 挂载和卸载 React root。
++- 与 Obsidian Plugin 主类通信。
++
++### Obsidian Assets Adapter
++
++职责：
++
++- 扫描 Vault 图片目录。
++- 过滤图片文件。
++- 获取图片宽高。
++- 将 Vault 图片路径解析为 Leaflet 可用 URL。
++
++编辑和预览时的数据流：
++
++```text
++Vault 图片文件
++  -> TFile
++  -> app.vault.getResourcePath(file)
++  -> Leaflet ImageOverlay
++```
++
++### Obsidian Project Store
++
++职责：
++
++- 创建项目 JSON。
++- 读取项目 JSON。
++- 保存项目 JSON。
++- 避免覆盖外部修改。
++- 保持项目 JSON 内图片路径为 Vault 相对路径。
++
++项目保存时的数据流：
++
++```text
++InteractiveMapProject
++  -> serializeProject()
++  -> project.imghotpod.json
++  -> Vault 文件
++```
++
++### Obsidian HTML Export Adapter
++
++职责：
++
++- 执行完整校验。
++- 根据项目图片路径读取 Vault 图片文件。
++- 转换为 data URL。
++- 生成单页 HTML。
++- 写入 `interactive-map.html`。
++- 失败时不修改项目、不改变 dirty、不影响当前预览历史。
++
++导出数据流：
++
++```text
++project.imghotpod.json
++  -> scenes[*].image.url
++  -> Vault TFile
++  -> ArrayBuffer
++  -> base64 data URL
++  -> exportedProject
++  -> standalone HTML
++  -> Vault interactive-map.html
++```
++
++## 数据契约
++
++### 项目 JSON
++
++Obsidian 插件内的项目 JSON 仍沿用当前数据模型：
++
++```json
++{
++  "schemaVersion": "leaflet-image-canvas/v1",
++  "id": "project-leaflet-image-canvas",
++  "title": "Leaflet 图片画布 MVP",
++  "startSceneId": "scene-01",
++  "scenes": []
++}
++```
++
++`scenes[*].image.url` 保存 Vault 相对路径，例如：
++
++```text
++HotspotDemo/images/scene-01.png
++```
++
++项目 JSON 不保存：
++
++- base64 图片。
++- Obsidian resource URL。
++- blob URL。
++- 本机绝对路径。
++- HTTP 本地服务地址。
++
++### 导出 HTML
++
++导出 HTML 中的 `exportedProject.scenes[*].image.url` 替换为：
++
++```text
++data:image/png;base64,...
++```
++
++该替换只发生在导出副本中，不回写项目 JSON。
++
++## Leaflet 策略
++
++Obsidian 插件内部编辑器建议将 Leaflet 作为插件依赖打包。
++
++原因：
++
++- 插件内部 View 应尽量避免依赖 CDN。
++- Obsidian 插件加载应更稳定。
++- 当前编辑和预览需要 Leaflet 核心交互。
++
++单页 HTML 导出可以继续使用 CDN 加载 Leaflet。
++
++原因：
++
++- 当前需求已允许导出 HTML 依赖 CDN。
++- 可以降低 HTML 文件体积。
++- HTML 内部图片仍然使用 data URL，不依赖 Vault。
++
++## MVP 范围
++
++### 包含
++
++- 桌面端 Obsidian 插件。
++- 基于 Vault 图片目录创建项目。
++- 打开和保存项目 JSON。
++- 编辑模式。
++- 预览模式。
++- Scene 跳转 action。
++- 回退逻辑。
++- Scene 列表选择。
++- 单页 HTML 导出。
++- 导出失败错误提示。
++
++### 不包含
++
++- 移动端完整支持。
++- 多人协同冲突处理。
++- Obsidian Markdown 嵌入渲染。
++- 发布到 Obsidian 社区插件市场。
++- panel/url action 恢复。
++- 自动同步外部图片目录变化。
++- 图片裁剪、压缩或重采样。
++- 多项目管理后台。
++
++## 风险与问题
++
++### 图片宽高获取
++
++插件扫描 Vault 图片后需要知道图片宽高。可以通过临时 `Image()` 加载 `getResourcePath()` 返回的资源 URL 获取宽高。
++
++风险：
++
++- 大图加载会耗时。
++- 需要错误处理。
++
++### Vault 文件路径稳定性
++
++项目 JSON 使用 Vault 相对路径保存图片。用户移动或重命名图片后，项目会找不到资源。
++
++MVP 可以先提示缺失资源，不做自动修复。
++
++### Obsidian View 生命周期
++
++React root 需要在 View 打开时挂载，在 View 关闭时卸载，避免内存泄漏。
++
++### 文件写入冲突
++
++如果用户在外部修改了项目 JSON，直接保存可能覆盖外部修改。
++
++MVP 可以先采用简单保存策略，后续再增加保存前版本检查。
++
++### 插件内外导出策略差异
++
++插件内部 Leaflet 建议打包，导出 HTML 允许 CDN。两套运行环境需要保持相同的数据解释逻辑。
++
++## 建议下一步
++
++1. 将本文转化为 PRD：`docs/prd/Obsidian 插件化.md`。
++2. 使用 `$openspec-explore` 检查产品完整性。
++3. 使用 `$openspec-propose` 输出正式 spec。
++4. 再使用 `$openspec-apply-change` 进入实现。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:07:44Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' 'docs/research/Obsidian 插件化调研.md'`</summary>
+```
+Chunk ID: 872530
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1549
+Output:
+# Obsidian 插件化调研
+
+## 背景
+
+当前项目已经完成 Leaflet 图片画布 MVP 的核心流程：基于图片生成 Scene、框选热点、设置图片间跳转、编辑模式、预览模式、回退逻辑、保存 `project.json`，以及导出单页 HTML 预览。
+
+下一步需要评估：如何将当前 Web MVP 转化为 Obsidian 插件，让用户可以在 Obsidian Vault 内完成同样的完整流程。
+
+参考资料：
+
+- Obsidian Developer Docs: https://docs.obsidian.md/
+- Build a plugin: https://docs.obsidian.md/Plugins/Getting%20started/Build%20a%20plugin
+- Vault API: https://docs.obsidian.md/Plugins/Vault
+- Sample Plugin: https://github.com/obsidianmd/obsidian-sample-plugin
+
+## 调研结论
+
+可以实现 Obsidian 插件化，但不建议把当前 Web App 原样搬进 Obsidian。
+
+更合理的方式是将当前逻辑拆成三层：
+
+- 共享业务层：复用项目数据模型、坐标转换、校验、action 执行、单页 HTML 导出生成逻辑。
+- Obsidian 适配层：替换图片发现、图片 URL 解析、项目文件保存、HTML 文件输出。
+- 插件宿主层：使用 Obsidian Plugin、Command、Custom View、Notice 和 Vault API 提供入口与文件能力。
+
+## MVP 目标
+
+Obsidian 插件 MVP 需要支持完整流程验证：
+
+1. 用户在 Vault 中选择或配置一个图片目录。
+2. 插件基于目录中的图片创建项目 Scene。
+3. 插件在 Obsidian 自定义 View 中打开图片画布。
+4. 用户在编辑模式下框选热点区域。
+5. 用户为热点选择目标图片 Scene。
+6. 用户保存项目 JSON 到 Vault。
+7. 用户切换到预览模式验证跳转、回退和 Scene 选择。
+8. 用户导出单页 HTML，导出的 HTML 内嵌图片 data URL，可独立打开。
+
+## 推荐用户流程
+
+### 创建项目
+
+用户在 Vault 中准备图片目录，例如：
+
+```text
+HotspotDemo/images/
+```
+
+插件提供命令：
+
+```text
+Create image canvas project
+```
+
+执行后：
+
+- 插件扫描图片目录。
+- 每张图片生成一个 Scene。
+- 创建项目文件：
+
+```text
+HotspotDemo/project.imghotpod.json
+```
+
+### 打开项目
+
+插件提供命令：
+
+```text
+Open image canvas project
+```
+
+用户选择或从当前文件打开 `project.imghotpod.json` 后：
+
+- 插件打开自定义 View。
+- View 读取项目 JSON。
+- View 根据项目里的图片相对路径加载 Vault 图片。
+- 默认进入编辑模式。
+
+### 编辑模式
+
+编辑模式保留当前 MVP 的核心能力：
+
+- 左侧 Scene 列表。
+- 中间 Leaflet 图片画布。
+- 右侧热点属性面板。
+- select 模式平移图片。
+- anchor 模式左键框选热点区域。
+- 热点 action 仅支持 `scene` 跳转。
+- 目标 Scene 通过当前项目已有图片选择。
+- 保存按钮将项目写回 Vault JSON 文件。
+
+### 预览模式
+
+预览模式保留当前 MVP 的只读能力：
+
+- 禁止新增、拖动、删除或编辑热点。
+- 热点默认透明。
+- 鼠标悬停热点时显示手型和可点击状态。
+- 点击热点跳转到目标 Scene。
+- 支持回退到上一 Scene 和上一视图。
+- 支持从 Scene 列表直接选择任意图片预览。
+
+### 导出单页 HTML
+
+预览模式显示：
+
+```text
+导出 HTML
+```
+
+点击后：
+
+- 插件执行完整项目校验。
+- 插件读取项目中每张图片对应的 Vault 文件。
+- 插件将图片转为 base64 data URL。
+- 插件生成 `exportedProject`，不修改当前项目 JSON。
+- 插件生成单页 HTML。
+- 插件写入 Vault：
+
+```text
+HotspotDemo/interactive-map.html
+```
+
+导出的 HTML：
+
+- 内嵌项目 JSON。
+- 内嵌图片 data URL。
+- 可以通过 CDN 加载 Leaflet。
+- 支持只读预览、Scene 列表、热点跳转、回退。
+- 不提供编辑、保存、导入或再次导出能力。
+
+## 当前逻辑迁移评估
+
+### 可直接复用
+
+以下模块可以作为共享业务层迁移：
+
+```text
+src/lib/types.ts
+src/lib/project.ts
+src/lib/validation.ts
+src/lib/coordinates.ts
+src/lib/actionRunner.ts
+```
+
+这些模块主要处理：
+
+- 项目 Schema。
+- Scene 与 Anchor 数据结构。
+- 图片像素坐标。
+- 热点区域数据。
+- `scene` action。
+- 项目校验。
+- 数据更新。
+
+### 可部分复用
+
+以下模块或组件可以保留主体逻辑，但需要改造输入输出：
+
+```text
+src/App.tsx
+src/components/LeafletCanvas.tsx
+src/components/SceneRail.tsx
+src/components/InspectorPanel.tsx
+src/styles.css
+```
+
+需要改造点：
+
+- 不再从 `STATIC_IMAGE_ASSETS` 初始化项目。
+- 不再依赖浏览器下载。
+- 不再依赖 `/assets/docs-img/...`。
+- 保存和导入由 Obsidian Vault API 接管。
+- 错误提示同时写入 View 内状态和 Obsidian Notice。
+
+### 需要替换
+
+以下逻辑在 Obsidian 插件中需要替换：
+
+```text
+src/main.tsx
+src/lib/assets.ts
+src/lib/assetResolver.ts
+src/lib/imageManifest.ts
+server/index.ts
+```
+
+替换原因：
+
+- Obsidian 插件不需要 Express 本地服务
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:07:44Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `git status --short`</summary>
+```
+Chunk ID: 9ec4ab
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 168
+Output:
+ M .specstory/history/2026-05-08_03-48-45Z-docs-prd-leaflet-md.md
+ M .specstory/statistics.json
+ D openspec/changes/add-leaflet-image-canvas-mvp/.openspec.yaml
+ D openspec/changes/add-leaflet-image-canvas-mvp/design.md
+ D openspec/changes/add-leaflet-image-canvas-mvp/proposal.md
+ D openspec/changes/add-leaflet-image-canvas-mvp/specs/leaflet-image-canvas/spec.md
+ D openspec/changes/add-leaflet-image-canvas-mvp/tasks.md
+?? .specstory/statistics.json.tmp
+?? "docs/prd/\345\215\225\351\241\265 HTML \351\242\204\350\247\210\345\257\274\345\207\272.md"
+?? docs/research/
+?? openspec/changes/add-single-html-preview-export/
+?? openspec/changes/archive/
+?? openspec/specs/
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:07:47Z)**_
+
+已整理为调研文档：
+
+[Obsidian 插件化调研.md](/Users/logo/self_repo/imghotpod/docs/research/Obsidian%20插件化调研.md)
+
+内容包含：MVP 用户流程、当前逻辑迁移评估、Obsidian 插件架构、Vault 数据流、HTML 导出数据流、Leaflet 策略、MVP 范围和风险问题。
