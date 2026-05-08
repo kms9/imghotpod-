@@ -1,0 +1,35 @@
+schema: spec-driven
+
+# Project context (optional)
+# This is shown to AI when creating artifacts.
+# Add your tech stack, conventions, style guides, domain knowledge, etc.
+# Example:
+#   context: |
+#     Tech stack: TypeScript, React, Node.js
+#     We use conventional commits
+#     Domain: e-commerce platform
+context: |
+  OpenSpec artifacts should be written primarily in Simplified Chinese.
+  Use English only for code identifiers, API names, file paths, commands,
+  schema keywords, protocol names, and short technical terms that are clearer
+  or standard in English.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always include a "Non-goals" section
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - 主要使用简体中文撰写。
+    - 标题、背景、目标、非目标、影响范围和风险说明优先使用中文。
+  spec:
+    - 主要使用简体中文撰写需求、场景和验收标准。
+    - Requirement、Scenario、GIVEN、WHEN、THEN 等 OpenSpec 关键字保持英文格式。
+  tasks:
+    - 主要使用简体中文撰写任务描述和检查项。
+    - 命令、文件路径、函数名、配置键和代码标识保持原文。

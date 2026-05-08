@@ -1,0 +1,40 @@
+{
+  "sessions": {
+    "019e05ae-4869-76c1-9687-faaf39fa7a63": {
+      "user_message_count": 16,
+      "agent_message_count": 548,
+      "start_timestamp": "2026-05-08T03:48:45.179Z",
+      "end_timestamp": "2026-05-08T13:59:27.663Z",
+      "markdown_size_bytes": 1275949,
+      "provider": "codex-cli",
+      "last_updated": "2026-05-08T13:59:27Z"
+    },
+    "019e05ba-1182-7b62-82a6-f30f48edfdf0": {
+      "user_message_count": 1,
+      "agent_message_count": 8,
+      "start_timestamp": "2026-05-08T04:55:15.358Z",
+      "end_timestamp": "2026-05-08T04:55:38.800Z",
+      "markdown_size_bytes": 5762,
+      "provider": "codex-cli",
+      "last_updated": "2026-05-08T04:55:38Z"
+    },
+    "687b0679-d963-4178-95a8-0b33a049c469": {
+      "user_message_count": 1,
+      "agent_message_count": 0,
+      "start_timestamp": "2026-05-08T16:07:17+08:00",
+      "end_timestamp": "2026-05-08T16:07:17+08:00",
+      "markdown_size_bytes": 261,
+      "provider": "cursoride",
+      "last_updated": "2026-05-08T08:08:48Z"
+    },
+    "75a5243d-82e8-4604-9a32-1b6efc8e1cd1": {
+      "user_message_count": 10,
+      "agent_message_count": 109,
+      "start_timestamp": "2026-05-08T11:39:14+08:00",
+      "end_timestamp": "2026-05-08T11:39:14+08:00",
+      "markdown_size_bytes": 95121,
+      "provider": "cursoride",
+      "last_updated": "2026-05-08T08:07:39Z"
+    }
+  }
+}
