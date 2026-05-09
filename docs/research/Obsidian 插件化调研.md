@@ -23,20 +23,331 @@
 - Obsidian 适配层：替换图片发现、图片 URL 解析、项目文件保存、HTML 文件输出。
 - 插件宿主层：使用 Obsidian Plugin、Command、Custom View、Notice 和 Vault API 提供入口与文件能力。
 
+进一步调研后，Obsidian MVP 更推荐采用“图片文件 + 同名 sidecar 配置文件”的模型，而不是优先采用中心化 `project.imghotpod.json`。
+
+原因：
+
+- Obsidian 用户天然围绕文件组织内容。
+- 通过同名配置文件可以直接判断某张图片是否已有热点和跳转配置。
+- 图片可以独立存在，没有配置时也可以作为跳转目标。
+- 移动、复制、分享单张图片及其配置时，文件关系更直观。
+- 中心化项目文件可以作为后续增强能力，用于项目标题、全局排序、起始页和批量管理。
+
 ## MVP 目标
 
 Obsidian 插件 MVP 需要支持完整流程验证：
 
-1. 用户在 Vault 中选择或配置一个图片目录。
-2. 插件基于目录中的图片创建项目 Scene。
+1. 用户在 Vault 中打开一张图片。
+2. 插件查找是否存在同名 sidecar 配置文件。
 3. 插件在 Obsidian 自定义 View 中打开图片画布。
 4. 用户在编辑模式下框选热点区域。
-5. 用户为热点选择目标图片 Scene。
-6. 用户保存项目 JSON 到 Vault。
-7. 用户切换到预览模式验证跳转、回退和 Scene 选择。
-8. 用户导出单页 HTML，导出的 HTML 内嵌图片 data URL，可独立打开。
+5. 用户为热点选择目标图片。
+6. 用户保存当前图片的 sidecar 配置文件。
+7. 用户切换到预览模式验证跳转、回退和图片选择。
+8. 用户导出单页 HTML，导出的 HTML 内嵌所有可达图片的 data URL，可独立打开。
 
-## 推荐用户流程
+## 推荐方案：图片同名 Sidecar 配置
+
+Obsidian MVP 推荐使用同名 sidecar 文件作为图片热点配置的主存储。
+
+示例：
+
+```text
+Demo/
+  home.png
+  home.imghotpod.json
+
+  detail.png
+  detail.imghotpod.json
+
+  checkout.png
+```
+
+含义：
+
+- `home.png` 是原始图片。
+- `home.imghotpod.json` 是 `home.png` 的热点和跳转配置。
+- `detail.png` 有自己的热点和跳转配置。
+- `checkout.png` 没有同名配置文件，表示它目前没有热点，但仍然可以作为跳转目标。
+
+这种模型下，“当前图片是否有对应跳转配置”的判断非常直接：
+
+```text
+imagePath = Demo/home.png
+sidecarPath = Demo/home.imghotpod.json
+```
+
+如果 sidecar 文件存在，插件读取并渲染热点；如果不存在，插件以空热点配置打开图片。
+
+### Sidecar 数据契约
+
+sidecar 文件建议使用独立于 Web MVP 中 `InteractiveMapProject` 的轻量结构：
+
+```json
+{
+  "schemaVersion": "imghotpod-image/v1",
+  "imagePath": "Demo/home.png",
+  "imageWidth": 1920,
+  "imageHeight": 1080,
+  "anchors": [
+    {
+      "id": "anchor-01",
+      "title": "进入详情页",
+      "description": "",
+      "x": 450,
+      "y": 265,
+      "zoom": 1,
+      "region": {
+        "x": 360,
+        "y": 220,
+        "width": 180,
+        "height": 90
+      },
+      "style": {
+        "color": "#2d5f9a",
+        "size": 16
+      },
+      "action": {
+        "type": "scene",
+        "targetImagePath": "Demo/detail.png",
+        "focusAnchorId": null
+      }
+    }
+  ]
+}
+```
+
+关键变化：
+
+- `imagePath` 保存当前图片的 Vault 相对路径。
+- `action.targetImagePath` 保存跳转目标图片的 Vault 相对路径。
+- 不使用 `targetSceneId` 作为 Obsidian MVP 的主跳转标识。
+- 不保存 Obsidian resource URL、blob URL、base64 或本机绝对路径。
+
+### 为什么不用 targetSceneId
+
+当前 Web MVP 中 `scene.id` 来源于中心化项目结构，适合 `project -> scenes -> anchors` 的数据模型。
+
+Obsidian 中用户面对的是文件系统。对于 sidecar 模型，图片路径比 scene id 更稳定、更可解释，也更容易跨文件跳转：
+
+```text
+targetImagePath = Demo/detail.png
+```
+
+如果后续引入中心化项目集合，可以在项目层生成临时 scene id，但 sidecar 文件里仍建议保留图片路径作为真实引用。
+
+## Sidecar 模型下的用户流程
+
+### 从图片打开
+
+用户在 Obsidian 文件列表中选中或打开图片，例如：
+
+```text
+Demo/home.png
+```
+
+插件提供命令：
+
+```text
+Open as interactive image
+```
+
+执行后：
+
+- 插件确认当前文件是图片。
+- 插件计算 sidecar 路径 `Demo/home.imghotpod.json`。
+- 如果 sidecar 存在，读取配置。
+- 如果 sidecar 不存在，创建内存中的空配置。
+- 插件打开自定义 View 并渲染图片画布。
+
+### 从配置文件打开
+
+插件也可以注册自定义扩展：
+
+```text
+.imghotpod.json
+```
+
+用户打开 `home.imghotpod.json` 时：
+
+- 插件读取配置中的 `imagePath`。
+- 插件找到对应图片文件。
+- 插件打开自定义 View。
+
+如果图片文件不存在，View 显示资源缺失错误。
+
+### 编辑模式
+
+编辑模式应运行在插件自己的 `ItemView` 中，不应改造 Obsidian 默认图片预览器。
+
+编辑流程：
+
+```text
+用户打开 home.png
+  -> 插件查找 home.imghotpod.json
+  -> 读取图片和配置
+  -> app.vault.getResourcePath(home.png)
+  -> Leaflet ImageOverlay 渲染图片
+  -> 用户框选热点
+  -> 右侧选择目标图片
+  -> 保存写回 home.imghotpod.json
+```
+
+编辑模式能力：
+
+- 使用 Leaflet 显示当前图片。
+- select 模式支持平移和缩放。
+- anchor 模式必须通过左键框选创建热点。
+- 单击空白区域不创建点锚点。
+- 右侧属性面板编辑热点标题、描述、区域、缩放和目标图片。
+- 目标图片选择来自当前目录或配置范围内的图片文件。
+- 保存时写入当前图片的 sidecar 文件。
+
+目标图片候选可以先限制在当前图片同目录：
+
+```text
+Demo/*.png
+Demo/*.jpg
+Demo/*.jpeg
+Demo/*.webp
+```
+
+后续再扩展为用户配置的搜索范围。
+
+### 正常预览和跳转
+
+预览模式与编辑模式共用同一个 `ItemView`，只是切换为只读状态。
+
+预览流程：
+
+```text
+当前图片 home.png
+  -> 读取 home.imghotpod.json
+  -> 渲染透明热点
+  -> 用户点击热点
+  -> action.targetImagePath = Demo/detail.png
+  -> 加载 detail.png
+  -> 查找 detail.imghotpod.json
+  -> 渲染 detail 的热点
+```
+
+如果目标图片没有 sidecar 文件：
+
+- 插件仍然跳转并显示目标图片。
+- 目标图片热点列表为空。
+- 用户可以切回编辑模式后为目标图片创建配置。
+
+回退历史记录：
+
+```json
+{
+  "imagePath": "Demo/home.png",
+  "view": {
+    "x": 960,
+    "y": 540,
+    "zoom": 0
+  }
+}
+```
+
+回退时：
+
+- 恢复上一张图片。
+- 恢复上一视图中心和缩放。
+- 不修改任何 sidecar 文件。
+
+### 图片选择
+
+预览模式需要提供图片选择能力。
+
+MVP 中图片列表可以来自当前目录：
+
+```text
+Demo/
+  home.png
+  detail.png
+  checkout.png
+```
+
+点击图片列表项时：
+
+- 加载对应图片。
+- 查找对应 sidecar。
+- 记录切换前的图片路径和视图到回退历史。
+
+### Sidecar 模型下的单页 HTML 导出
+
+导出 HTML 时，从当前图片开始收集所有可达图片。
+
+示例：
+
+```text
+home.png
+  -> home.imghotpod.json
+  -> target: detail.png
+  -> detail.imghotpod.json
+  -> target: checkout.png
+```
+
+导出流程：
+
+```text
+startImagePath
+  -> 读取 start sidecar
+  -> 遍历 scene action 的 targetImagePath
+  -> 递归读取目标图片 sidecar
+  -> 收集所有可达图片
+  -> 读取 Vault 图片二进制
+  -> 转换为 data URL
+  -> 生成 standalone exported graph
+  -> 生成 interactive-map.html
+```
+
+导出数据结构可以从 sidecar 图转换为 HTML Viewer 使用的图结构：
+
+```json
+{
+  "schemaVersion": "imghotpod-html/v1",
+  "startImagePath": "Demo/home.png",
+  "images": [
+    {
+      "path": "Demo/home.png",
+      "name": "home.png",
+      "width": 1920,
+      "height": 1080,
+      "dataUrl": "data:image/png;base64,...",
+      "anchors": []
+    }
+  ]
+}
+```
+
+导出的 HTML：
+
+- 不依赖 Vault。
+- 不依赖 Obsidian。
+- 图片使用 data URL。
+- Leaflet 可以继续通过 CDN 加载。
+- 支持图片列表、热点跳转、回退。
+- 不提供编辑能力。
+
+## Sidecar 方案与中心化项目方案对比
+
+| 维度 | Sidecar 方案 | 中心化项目方案 |
+| --- | --- | --- |
+| Obsidian 文件心智 | 更贴近文件系统 | 更像独立应用 |
+| 判断图片是否有配置 | 查找同名 sidecar 即可 | 需要扫描项目 scenes |
+| 单图迁移 | 图片和配置一起移动更直观 | 需要维护项目引用 |
+| 全局排序和起始页 | MVP 弱一些 | 天然支持 |
+| 多图片批量管理 | 需要后续增强 | 天然支持 |
+| 跳转引用 | `targetImagePath` | `targetSceneId` |
+| MVP 推荐程度 | 推荐 | 暂不作为主路径 |
+ 
+结论：Obsidian MVP 优先采用 sidecar 方案。中心化项目方案保留为后续“项目集合”能力。
+
+## 备选方案：中心化项目流程
+
+以下流程来自早期调研，适合后续做“项目集合”能力，不建议作为 Obsidian MVP 主路径。
 
 ### 创建项目
 
@@ -313,27 +624,28 @@ project.imghotpod.json
 
 ## 数据契约
 
-### 项目 JSON
+### Sidecar JSON
 
-Obsidian 插件内的项目 JSON 仍沿用当前数据模型：
+Obsidian MVP 的主存储是图片同名 sidecar JSON：
 
 ```json
 {
-  "schemaVersion": "leaflet-image-canvas/v1",
-  "id": "project-leaflet-image-canvas",
-  "title": "Leaflet 图片画布 MVP",
-  "startSceneId": "scene-01",
-  "scenes": []
+  "schemaVersion": "imghotpod-image/v1",
+  "imagePath": "HotspotDemo/images/home.png",
+  "imageWidth": 1920,
+  "imageHeight": 1080,
+  "anchors": []
 }
 ```
 
-`scenes[*].image.url` 保存 Vault 相对路径，例如：
+`imagePath` 和 `anchors[*].action.targetImagePath` 保存 Vault 相对路径，例如：
 
 ```text
-HotspotDemo/images/scene-01.png
+HotspotDemo/images/home.png
+HotspotDemo/images/detail.png
 ```
 
-项目 JSON 不保存：
+sidecar JSON 不保存：
 
 - base64 图片。
 - Obsidian resource URL。
@@ -341,15 +653,25 @@ HotspotDemo/images/scene-01.png
 - 本机绝对路径。
 - HTTP 本地服务地址。
 
+### 中心化项目 JSON
+
+中心化 `project.imghotpod.json` 可以作为后续增强能力，用于项目标题、起始图片、全局排序和批量管理。
+
+如果后续引入中心化项目文件，仍应遵守：
+
+- 项目文件只保存 Vault 相对图片路径。
+- 不保存图片二进制或 data URL。
+- 可以在运行时从图片路径派生 scene id，但不应替代真实文件引用。
+
 ### 导出 HTML
 
-导出 HTML 中的 `exportedProject.scenes[*].image.url` 替换为：
+导出 HTML 中的图片引用替换为：
 
 ```text
 data:image/png;base64,...
 ```
 
-该替换只发生在导出副本中，不回写项目 JSON。
+该替换只发生在导出副本中，不回写 sidecar JSON 或中心化项目 JSON。
 
 ## Leaflet 策略
 
@@ -374,13 +696,13 @@ Obsidian 插件内部编辑器建议将 Leaflet 作为插件依赖打包。
 ### 包含
 
 - 桌面端 Obsidian 插件。
-- 基于 Vault 图片目录创建项目。
-- 打开和保存项目 JSON。
+- 从图片文件打开交互式图片 View。
+- 查找、创建、读取和保存同名 sidecar JSON。
 - 编辑模式。
 - 预览模式。
-- Scene 跳转 action。
+- 基于 `targetImagePath` 的图片跳转 action。
 - 回退逻辑。
-- Scene 列表选择。
+- 图片列表选择。
 - 单页 HTML 导出。
 - 导出失败错误提示。
 
@@ -394,6 +716,7 @@ Obsidian 插件内部编辑器建议将 Leaflet 作为插件依赖打包。
 - 自动同步外部图片目录变化。
 - 图片裁剪、压缩或重采样。
 - 多项目管理后台。
+- 中心化 `project.imghotpod.json` 项目集合能力。
 
 ## 风险与问题
 
@@ -408,7 +731,7 @@ Obsidian 插件内部编辑器建议将 Leaflet 作为插件依赖打包。
 
 ### Vault 文件路径稳定性
 
-项目 JSON 使用 Vault 相对路径保存图片。用户移动或重命名图片后，项目会找不到资源。
+sidecar JSON 使用 Vault 相对路径保存当前图片和目标图片。用户移动或重命名图片后，配置可能找不到资源。
 
 MVP 可以先提示缺失资源，不做自动修复。
 
@@ -418,7 +741,7 @@ React root 需要在 View 打开时挂载，在 View 关闭时卸载，避免内
 
 ### 文件写入冲突
 
-如果用户在外部修改了项目 JSON，直接保存可能覆盖外部修改。
+如果用户在外部修改了 sidecar JSON，直接保存可能覆盖外部修改。
 
 MVP 可以先采用简单保存策略，后续再增加保存前版本检查。
 

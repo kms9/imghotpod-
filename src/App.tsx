@@ -6,6 +6,7 @@ import { SceneRail } from "./components/SceneRail";
 import { resolveActionEffect } from "./lib/actionRunner";
 import { loadImageAssets } from "./lib/assets";
 import type { ImagePoint } from "./lib/coordinates";
+import { downloadHtml, exportStandaloneHtml, filenameFromTitle } from "./lib/htmlExport";
 import { STATIC_IMAGE_ASSETS } from "./lib/imageManifest";
 import {
   addAnchor,
@@ -118,6 +119,8 @@ export function App() {
   const [focusRequest, setFocusRequest] = useState<FocusRequest | undefined>();
   const [viewRequest, setViewRequest] = useState<ViewRequest | undefined>();
   const [currentView, setCurrentView] = useState<ViewState | undefined>();
+  const [htmlExporting, setHtmlExporting] = useState(false);
+  const [htmlExportError, setHtmlExportError] = useState<string | undefined>();
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -395,6 +398,40 @@ export function App() {
     downloadText("project.json", serializeProject(project));
   }, [project, updateValidation]);
 
+  const handleExportHtml = useCallback(async () => {
+    if (htmlExporting) {
+      return;
+    }
+
+    setHtmlExportError(undefined);
+    const issues = updateValidation(project, "complete");
+    if (issues.length > 0) {
+      setHtmlExportError("当前项目存在校验错误，无法导出 HTML。");
+      return;
+    }
+
+    const exportTitle = window.prompt("请输入导出 HTML 标题", "");
+    if (exportTitle === null) {
+      return;
+    }
+
+    const normalizedTitle = exportTitle.trim();
+    if (!normalizedTitle) {
+      setHtmlExportError("导出 HTML 需要填写标题。");
+      return;
+    }
+
+    setHtmlExporting(true);
+    try {
+      const html = await exportStandaloneHtml(project, { title: normalizedTitle });
+      downloadHtml(filenameFromTitle(normalizedTitle), html);
+    } catch (error) {
+      setHtmlExportError(error instanceof Error ? error.message : "HTML 导出失败");
+    } finally {
+      setHtmlExporting(false);
+    }
+  }, [htmlExporting, project, updateValidation]);
+
   const handleImportFile = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
@@ -475,6 +512,9 @@ export function App() {
               <button disabled={previewHistory.length === 0} onClick={handlePreviewBack} type="button">
                 回退
               </button>
+              <button disabled={htmlExporting} onClick={handleExportHtml} type="button">
+                {htmlExporting ? "生成 HTML..." : "导出 HTML"}
+              </button>
             </>
           )}
           <button onClick={handleNewProject} type="button">
@@ -528,6 +568,12 @@ export function App() {
               {selectedScene?.anchors.length ?? 0} 锚点
             </span>
           </div>
+          {htmlExportError ? <div className="canvas-alert">{htmlExportError}</div> : null}
+          {mode === "preview" && validationErrors.length > 0 ? (
+            <div className="canvas-alert">
+              {validationErrors.length} 个校验错误：{validationErrors[0]?.message}
+            </div>
+          ) : null}
           <LeafletCanvas
             focusRequest={focusRequest}
             layoutKey={`${sceneRailCollapsed ? "scene-rail-collapsed" : "scene-rail-open"}:${mode}:${selectedAnchorId ? "anchor-selected" : "anchor-empty"}`}

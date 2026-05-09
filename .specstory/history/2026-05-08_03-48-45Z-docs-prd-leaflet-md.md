@@ -43660,3 +43660,10018 @@ _**Agent (gpt-5.5 2026-05-08 15:07:47Z)**_
 [Obsidian 插件化调研.md](/Users/logo/self_repo/imghotpod/docs/research/Obsidian%20插件化调研.md)
 
 内容包含：MVP 用户流程、当前逻辑迁移评估、Obsidian 插件架构、Vault 数据流、HTML 导出数据流、Leaflet 策略、MVP 范围和风险问题。
+
+---
+
+_**User (2026-05-08 15:26:20Z)**_
+
+我们需要实现将现在的在 obsidian中的文件管理 然后根据对应的文件相同名字的对应的扩展作为当前图片上是否有对应的对应的跳转配置? 然后需要考虑如何在obsidian中实现 编辑模式? 和 正常的预览/跳转逻辑 ? 你需要帮我在理解现在项目和对应的obsidian的插件和对应的api的基础上帮我解释这个流程 是否可行 以及如何实现最合适?
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 15:26:28Z)**_
+
+我会把这个问题拆成两个层面来解释：文件组织约定是否可行，以及 Obsidian 里编辑/预览应该落在哪种插件入口上。为了避免凭旧印象判断，我会再核对一下 Obsidian 当前的文件、View、插件入口相关文档。
+
+_**Agent (gpt-5.5 2026-05-08 15:27:19Z)**_
+
+可行，而且这个方向更贴近 Obsidian 的文件管理心智。
+
+我建议把 Obsidian 版本从“一个 project.json 管理所有图片”调整成“图片文件 + 同名配置文件”的模型。
+
+**推荐文件约定**
+
+例如 Vault 里有：
+
+```text
+Demo/
+  home.png
+  home.imghotpod.json
+
+  detail.png
+  detail.imghotpod.json
+
+  checkout.png
+```
+
+含义：
+
+- `home.png` 是原始图片。
+- `home.imghotpod.json` 是 `home.png` 的热点/跳转配置。
+- 如果某张图片没有同名 `.imghotpod.json`，说明它当前没有热点配置，但仍然可以作为跳转目标。
+- 跳转目标保存为 Vault 相对图片路径，例如 `Demo/detail.png`。
+
+这样 Obsidian 的文件系统就是项目结构本身，不强依赖一个中心化项目文件。
+
+**为什么这样更合适**
+
+当前项目的数据模型是 project -> scenes -> anchors。  
+Obsidian 里用户天然是围绕文件工作的，所以更合适的模型是：
+
+```text
+image file
+  -> sidecar config file
+  -> hotspots
+  -> target image files
+```
+
+也就是：
+
+```text
+home.png
+  -> home.imghotpod.json
+  -> anchors[]
+  -> action.targetImagePath = "Demo/detail.png"
+```
+
+这比一个全局 `project.imghotpod.json` 更符合 Obsidian 的文件管理方式，也更容易判断“当前图片有没有跳转配置”。
+
+**配置文件大概长这样**
+
+```json
+{
+  "schemaVersion": "imghotpod-image/v1",
+  "imagePath": "Demo/home.png",
+  "imageWidth": 1920,
+  "imageHeight": 1080,
+  "anchors": [
+    {
+      "id": "anchor-01",
+      "title": "进入详情页",
+      "x": 420,
+      "y": 260,
+      "zoom": 1,
+      "region": {
+        "x": 360,
+        "y": 220,
+        "width": 180,
+        "height": 90
+      },
+      "action": {
+        "type": "scene",
+        "targetImagePath": "Demo/detail.png",
+        "focusAnchorId": null
+      }
+    }
+  ]
+}
+```
+
+注意这里我建议在 Obsidian 版本里把 `targetSceneId` 改成 `targetImagePath`。  
+因为在文件系统模型里，图片路径比 scene id 更稳定、更容易理解。
+
+**Obsidian 中如何打开**
+
+有两种入口，推荐两个都做：
+
+1. 从图片打开  
+   用户选中 `home.png`，执行命令 `Open as interactive image`。插件检查旁边是否存在 `home.imghotpod.json`。存在就读取配置，不存在就以空热点打开。
+
+2. 从配置文件打开  
+   插件注册 `.imghotpod.json` 或 `.imghotpod` 文件类型。用户点击配置文件时，直接进入我们的自定义 View。
+
+Obsidian API 支持插件注册自定义 view 和扩展名。官方类型定义里有 `registerView()` 和 `registerExtensions()`。Vault 文件读写、图片资源 URL、二进制读取也都有 API：`Vault.read()`、`Vault.cachedRead()`、`Vault.readBinary()`、`Vault.getResourcePath()`。
+
+参考：
+- https://docs.obsidian.md/Plugins/Vault
+- https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts
+- https://docs.obsidian.md/plugins/guides/defer-views
+
+**编辑模式怎么实现**
+
+不要尝试改造 Obsidian 默认图片预览器。  
+最合适的是做一个自己的 `ItemView`，在里面挂载当前 React + Leaflet 画布。
+
+编辑流程：
+
+```text
+用户打开 home.png
+  -> 插件找到 home.imghotpod.json
+  -> 读取图片和配置
+  -> app.vault.getResourcePath(home.png)
+  -> Leaflet ImageOverlay 渲染图片
+  -> 用户框选热点
+  -> 右侧选择目标图片
+  -> 保存写回 home.imghotpod.json
+```
+
+目标图片选择可以扫描同目录或配置范围内的图片文件：
+
+```text
+Demo/*.png
+Demo/*.jpg
+Demo/*.jpeg
+Demo/*.webp
+```
+
+然后在 InspectorPanel 里展示为下拉选择。
+
+**预览/跳转怎么实现**
+
+预览时还是同一个 View，只是切换成只读状态：
+
+```text
+当前图片 home.png
+  -> 读取 home.imghotpod.json
+  -> 渲染透明热点
+  -> 点击热点
+  -> action.targetImagePath = Demo/detail.png
+  -> 加载 detail.png
+  -> 查找 detail.imghotpod.json
+  -> 渲染 detail 的热点
+```
+
+如果目标图片没有 sidecar 配置，也没问题：展示图片，热点为空。
+
+回退逻辑保存：
+
+```ts
+{
+  imagePath: "Demo/home.png",
+  view: { x, y, zoom }
+}
+```
+
+这样点击返回时可以恢复上一张图片和视图位置。
+
+**导出单页 HTML 怎么实现**
+
+导出时从当前图片出发，递归收集所有可达图片：
+
+```text
+home.png
+  -> home.imghotpod.json
+  -> target: detail.png
+  -> detail.imghotpod.json
+  -> target: checkout.png
+```
+
+生成一个导出项目：
+
+```json
+{
+  "startImagePath": "Demo/home.png",
+  "images": [
+    {
+      "path": "Demo/home.png",
+      "dataUrl": "data:image/png;base64,...",
+      "anchors": []
+    }
+  ]
+}
+```
+
+然后生成单个 HTML。  
+这和我们现在的单页 HTML 导出逻辑一致，只是数据来源从 `project.scenes` 改成“图片 + sidecar 配置图”。
+
+**我建议的最终方案**
+
+MVP 最合适的设计是：
+
+- 用同名 sidecar 文件判断图片是否有热点配置。
+- Obsidian 插件提供自定义 View，不改默认图片预览器。
+- 编辑模式和预览模式都在这个 View 内完成。
+- 跳转 action 使用 `targetImagePath`，不要使用当前 Web 版的 `targetSceneId`。
+- 导出 HTML 时从当前图片开始收集可达图片，全部转 data URL。
+- 没有 sidecar 的图片也允许作为目标，只是没有热点。
+
+这个方案可行，且比继续维护一个中心化 `project.json` 更适合 Obsidian。中心化 project 可以作为后续“项目集合/排序/标题/起始页”的增强能力，不建议作为第一版 Obsidian MVP 的核心依赖。
+
+---
+
+_**User (2026-05-08 15:34:26Z)**_
+
+把这个流程也整理到我们的 docs/research/Obsidian 插件化调研.md 文档中
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 15:34:37Z)**_
+
+我会把这次 sidecar 文件模型和 Obsidian 编辑/预览/导出流程追加到现有调研文档里，并把它标注为推荐的 Obsidian MVP 方案，避免和之前 project.json 中心化方案混在一起。
+
+_**Agent (gpt-5.5 2026-05-08 15:34:37Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' 'docs/research/Obsidian 插件化调研.md'`</summary>
+```
+Chunk ID: a59680
+Wall time: 0.0003 seconds
+Process exited with code 0
+Original token count: 1549
+Output:
+# Obsidian 插件化调研
+
+## 背景
+
+当前项目已经完成 Leaflet 图片画布 MVP 的核心流程：基于图片生成 Scene、框选热点、设置图片间跳转、编辑模式、预览模式、回退逻辑、保存 `project.json`，以及导出单页 HTML 预览。
+
+下一步需要评估：如何将当前 Web MVP 转化为 Obsidian 插件，让用户可以在 Obsidian Vault 内完成同样的完整流程。
+
+参考资料：
+
+- Obsidian Developer Docs: https://docs.obsidian.md/
+- Build a plugin: https://docs.obsidian.md/Plugins/Getting%20started/Build%20a%20plugin
+- Vault API: https://docs.obsidian.md/Plugins/Vault
+- Sample Plugin: https://github.com/obsidianmd/obsidian-sample-plugin
+
+## 调研结论
+
+可以实现 Obsidian 插件化，但不建议把当前 Web App 原样搬进 Obsidian。
+
+更合理的方式是将当前逻辑拆成三层：
+
+- 共享业务层：复用项目数据模型、坐标转换、校验、action 执行、单页 HTML 导出生成逻辑。
+- Obsidian 适配层：替换图片发现、图片 URL 解析、项目文件保存、HTML 文件输出。
+- 插件宿主层：使用 Obsidian Plugin、Command、Custom View、Notice 和 Vault API 提供入口与文件能力。
+
+## MVP 目标
+
+Obsidian 插件 MVP 需要支持完整流程验证：
+
+1. 用户在 Vault 中选择或配置一个图片目录。
+2. 插件基于目录中的图片创建项目 Scene。
+3. 插件在 Obsidian 自定义 View 中打开图片画布。
+4. 用户在编辑模式下框选热点区域。
+5. 用户为热点选择目标图片 Scene。
+6. 用户保存项目 JSON 到 Vault。
+7. 用户切换到预览模式验证跳转、回退和 Scene 选择。
+8. 用户导出单页 HTML，导出的 HTML 内嵌图片 data URL，可独立打开。
+
+## 推荐用户流程
+
+### 创建项目
+
+用户在 Vault 中准备图片目录，例如：
+
+```text
+HotspotDemo/images/
+```
+
+插件提供命令：
+
+```text
+Create image canvas project
+```
+
+执行后：
+
+- 插件扫描图片目录。
+- 每张图片生成一个 Scene。
+- 创建项目文件：
+
+```text
+HotspotDemo/project.imghotpod.json
+```
+
+### 打开项目
+
+插件提供命令：
+
+```text
+Open image canvas project
+```
+
+用户选择或从当前文件打开 `project.imghotpod.json` 后：
+
+- 插件打开自定义 View。
+- View 读取项目 JSON。
+- View 根据项目里的图片相对路径加载 Vault 图片。
+- 默认进入编辑模式。
+
+### 编辑模式
+
+编辑模式保留当前 MVP 的核心能力：
+
+- 左侧 Scene 列表。
+- 中间 Leaflet 图片画布。
+- 右侧热点属性面板。
+- select 模式平移图片。
+- anchor 模式左键框选热点区域。
+- 热点 action 仅支持 `scene` 跳转。
+- 目标 Scene 通过当前项目已有图片选择。
+- 保存按钮将项目写回 Vault JSON 文件。
+
+### 预览模式
+
+预览模式保留当前 MVP 的只读能力：
+
+- 禁止新增、拖动、删除或编辑热点。
+- 热点默认透明。
+- 鼠标悬停热点时显示手型和可点击状态。
+- 点击热点跳转到目标 Scene。
+- 支持回退到上一 Scene 和上一视图。
+- 支持从 Scene 列表直接选择任意图片预览。
+
+### 导出单页 HTML
+
+预览模式显示：
+
+```text
+导出 HTML
+```
+
+点击后：
+
+- 插件执行完整项目校验。
+- 插件读取项目中每张图片对应的 Vault 文件。
+- 插件将图片转为 base64 data URL。
+- 插件生成 `exportedProject`，不修改当前项目 JSON。
+- 插件生成单页 HTML。
+- 插件写入 Vault：
+
+```text
+HotspotDemo/interactive-map.html
+```
+
+导出的 HTML：
+
+- 内嵌项目 JSON。
+- 内嵌图片 data URL。
+- 可以通过 CDN 加载 Leaflet。
+- 支持只读预览、Scene 列表、热点跳转、回退。
+- 不提供编辑、保存、导入或再次导出能力。
+
+## 当前逻辑迁移评估
+
+### 可直接复用
+
+以下模块可以作为共享业务层迁移：
+
+```text
+src/lib/types.ts
+src/lib/project.ts
+src/lib/validation.ts
+src/lib/coordinates.ts
+src/lib/actionRunner.ts
+```
+
+这些模块主要处理：
+
+- 项目 Schema。
+- Scene 与 Anchor 数据结构。
+- 图片像素坐标。
+- 热点区域数据。
+- `scene` action。
+- 项目校验。
+- 数据更新。
+
+### 可部分复用
+
+以下模块或组件可以保留主体逻辑，但需要改造输入输出：
+
+```text
+src/App.tsx
+src/components/LeafletCanvas.tsx
+src/components/SceneRail.tsx
+src/components/InspectorPanel.tsx
+src/styles.css
+```
+
+需要改造点：
+
+- 不再从 `STATIC_IMAGE_ASSETS` 初始化项目。
+- 不再依赖浏览器下载。
+- 不再依赖 `/assets/docs-img/...`。
+- 保存和导入由 Obsidian Vault API 接管。
+- 错误提示同时写入 View 内状态和 Obsidian Notice。
+
+### 需要替换
+
+以下逻辑在 Obsidian 插件中需要替换：
+
+```text
+src/main.tsx
+src/lib/assets.ts
+src/lib/assetResolver.ts
+src/lib/imageManifest.ts
+server/index.ts
+```
+
+替换原因：
+
+- Obsidian 插件不需要 Express 本地服务
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:34:37Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '260,620p' 'docs/research/Obsidian 插件化调研.md'`</summary>
+```
+Chunk ID: a27822
+Wall time: 0.0003 seconds
+Process exited with code 0
+Original token count: 996
+Output:
+- 将 Vault 图片路径解析为 Leaflet 可用 URL。
+
+编辑和预览时的数据流：
+
+```text
+Vault 图片文件
+  -> TFile
+  -> app.vault.getResourcePath(file)
+  -> Leaflet ImageOverlay
+```
+
+### Obsidian Project Store
+
+职责：
+
+- 创建项目 JSON。
+- 读取项目 JSON。
+- 保存项目 JSON。
+- 避免覆盖外部修改。
+- 保持项目 JSON 内图片路径为 Vault 相对路径。
+
+项目保存时的数据流：
+
+```text
+InteractiveMapProject
+  -> serializeProject()
+  -> project.imghotpod.json
+  -> Vault 文件
+```
+
+### Obsidian HTML Export Adapter
+
+职责：
+
+- 执行完整校验。
+- 根据项目图片路径读取 Vault 图片文件。
+- 转换为 data URL。
+- 生成单页 HTML。
+- 写入 `interactive-map.html`。
+- 失败时不修改项目、不改变 dirty、不影响当前预览历史。
+
+导出数据流：
+
+```text
+project.imghotpod.json
+  -> scenes[*].image.url
+  -> Vault TFile
+  -> ArrayBuffer
+  -> base64 data URL
+  -> exportedProject
+  -> standalone HTML
+  -> Vault interactive-map.html
+```
+
+## 数据契约
+
+### 项目 JSON
+
+Obsidian 插件内的项目 JSON 仍沿用当前数据模型：
+
+```json
+{
+  "schemaVersion": "leaflet-image-canvas/v1",
+  "id": "project-leaflet-image-canvas",
+  "title": "Leaflet 图片画布 MVP",
+  "startSceneId": "scene-01",
+  "scenes": []
+}
+```
+
+`scenes[*].image.url` 保存 Vault 相对路径，例如：
+
+```text
+HotspotDemo/images/scene-01.png
+```
+
+项目 JSON 不保存：
+
+- base64 图片。
+- Obsidian resource URL。
+- blob URL。
+- 本机绝对路径。
+- HTTP 本地服务地址。
+
+### 导出 HTML
+
+导出 HTML 中的 `exportedProject.scenes[*].image.url` 替换为：
+
+```text
+data:image/png;base64,...
+```
+
+该替换只发生在导出副本中，不回写项目 JSON。
+
+## Leaflet 策略
+
+Obsidian 插件内部编辑器建议将 Leaflet 作为插件依赖打包。
+
+原因：
+
+- 插件内部 View 应尽量避免依赖 CDN。
+- Obsidian 插件加载应更稳定。
+- 当前编辑和预览需要 Leaflet 核心交互。
+
+单页 HTML 导出可以继续使用 CDN 加载 Leaflet。
+
+原因：
+
+- 当前需求已允许导出 HTML 依赖 CDN。
+- 可以降低 HTML 文件体积。
+- HTML 内部图片仍然使用 data URL，不依赖 Vault。
+
+## MVP 范围
+
+### 包含
+
+- 桌面端 Obsidian 插件。
+- 基于 Vault 图片目录创建项目。
+- 打开和保存项目 JSON。
+- 编辑模式。
+- 预览模式。
+- Scene 跳转 action。
+- 回退逻辑。
+- Scene 列表选择。
+- 单页 HTML 导出。
+- 导出失败错误提示。
+
+### 不包含
+
+- 移动端完整支持。
+- 多人协同冲突处理。
+- Obsidian Markdown 嵌入渲染。
+- 发布到 Obsidian 社区插件市场。
+- panel/url action 恢复。
+- 自动同步外部图片目录变化。
+- 图片裁剪、压缩或重采样。
+- 多项目管理后台。
+
+## 风险与问题
+
+### 图片宽高获取
+
+插件扫描 Vault 图片后需要知道图片宽高。可以通过临时 `Image()` 加载 `getResourcePath()` 返回的资源 URL 获取宽高。
+
+风险：
+
+- 大图加载会耗时。
+- 需要错误处理。
+
+### Vault 文件路径稳定性
+
+项目 JSON 使用 Vault 相对路径保存图片。用户移动或重命名图片后，项目会找不到资源。
+
+MVP 可以先提示缺失资源，不做自动修复。
+
+### Obsidian View 生命周期
+
+React root 需要在 View 打开时挂载，在 View 关闭时卸载，避免内存泄漏。
+
+### 文件写入冲突
+
+如果用户在外部修改了项目 JSON，直接保存可能覆盖外部修改。
+
+MVP 可以先采用简单保存策略，后续再增加保存前版本检查。
+
+### 插件内外导出策略差异
+
+插件内部 Leaflet 建议打包，导出 HTML 允许 CDN。两套运行环境需要保持相同的数据解释逻辑。
+
+## 建议下一步
+
+1. 将本文转化为 PRD：`docs/prd/Obsidian 插件化.md`。
+2. 使用 `$openspec-explore` 检查产品完整性。
+3. 使用 `$openspec-propose` 输出正式 spec。
+4. 再使用 `$openspec-apply-change` 进入实现。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:34:40Z)**_
+
+当前文档还是偏中心化 `project.imghotpod.json`。我会加入一节“推荐方案：图片同名 Sidecar 配置”，并调整结论和 MVP 范围，让它明确表达 Obsidian 第一版应优先采用 sidecar 模型。
+
+_**Agent (gpt-5.5 2026-05-08 15:35:29Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `docs/research/Obsidian 插件化调研.md`**
+
+```diff
+@@
+ 更合理的方式是将当前逻辑拆成三层：
+ 
+ - 共享业务层：复用项目数据模型、坐标转换、校验、action 执行、单页 HTML 导出生成逻辑。
+ - Obsidian 适配层：替换图片发现、图片 URL 解析、项目文件保存、HTML 文件输出。
+ - 插件宿主层：使用 Obsidian Plugin、Command、Custom View、Notice 和 Vault API 提供入口与文件能力。
++
++进一步调研后，Obsidian MVP 更推荐采用“图片文件 + 同名 sidecar 配置文件”的模型，而不是优先采用中心化 `project.imghotpod.json`。
++
++原因：
++
++- Obsidian 用户天然围绕文件组织内容。
++- 通过同名配置文件可以直接判断某张图片是否已有热点和跳转配置。
++- 图片可以独立存在，没有配置时也可以作为跳转目标。
++- 移动、复制、分享单张图片及其配置时，文件关系更直观。
++- 中心化项目文件可以作为后续增强能力，用于项目标题、全局排序、起始页和批量管理。
+@@
+-1. 用户在 Vault 中选择或配置一个图片目录。
+-2. 插件基于目录中的图片创建项目 Scene。
+-3. 插件在 Obsidian 自定义 View 中打开图片画布。
+-4. 用户在编辑模式下框选热点区域。
+-5. 用户为热点选择目标图片 Scene。
+-6. 用户保存项目 JSON 到 Vault。
+-7. 用户切换到预览模式验证跳转、回退和 Scene 选择。
+-8. 用户导出单页 HTML，导出的 HTML 内嵌图片 data URL，可独立打开。
++1. 用户在 Vault 中打开一张图片。
++2. 插件查找是否存在同名 sidecar 配置文件。
++3. 插件在 Obsidian 自定义 View 中打开图片画布。
++4. 用户在编辑模式下框选热点区域。
++5. 用户为热点选择目标图片。
++6. 用户保存当前图片的 sidecar 配置文件。
++7. 用户切换到预览模式验证跳转、回退和图片选择。
++8. 用户导出单页 HTML，导出的 HTML 内嵌所有可达图片的 data URL，可独立打开。
++
++## 推荐方案：图片同名 Sidecar 配置
++
++Obsidian MVP 推荐使用同名 sidecar 文件作为图片热点配置的主存储。
++
++示例：
++
++```text
++Demo/
++  home.png
++  home.imghotpod.json
++
++  detail.png
++  detail.imghotpod.json
++
++  checkout.png
++```
++
++含义：
++
++- `home.png` 是原始图片。
++- `home.imghotpod.json` 是 `home.png` 的热点和跳转配置。
++- `detail.png` 有自己的热点和跳转配置。
++- `checkout.png` 没有同名配置文件，表示它目前没有热点，但仍然可以作为跳转目标。
++
++这种模型下，“当前图片是否有对应跳转配置”的判断非常直接：
++
++```text
++imagePath = Demo/home.png
++sidecarPath = Demo/home.imghotpod.json
++```
++
++如果 sidecar 文件存在，插件读取并渲染热点；如果不存在，插件以空热点配置打开图片。
++
++### Sidecar 数据契约
++
++sidecar 文件建议使用独立于 Web MVP 中 `InteractiveMapProject` 的轻量结构：
++
++```json
++{
++  "schemaVersion": "imghotpod-image/v1",
++  "imagePath": "Demo/home.png",
++  "imageWidth": 1920,
++  "imageHeight": 1080,
++  "anchors": [
++    {
++      "id": "anchor-01",
++      "title": "进入详情页",
++      "description": "",
++      "x": 450,
++      "y": 265,
++      "zoom": 1,
++      "region": {
++        "x": 360,
++        "y": 220,
++        "width": 180,
++        "height": 90
++      },
++      "style": {
++        "color": "#2d5f9a",
++        "size": 16
++      },
++      "action": {
++        "type": "scene",
++        "targetImagePath": "Demo/detail.png",
++        "focusAnchorId": null
++      }
++    }
++  ]
++}
++```
++
++关键变化：
++
++- `imagePath` 保存当前图片的 Vault 相对路径。
++- `action.targetImagePath` 保存跳转目标图片的 Vault 相对路径。
++- 不使用 `targetSceneId` 作为 Obsidian MVP 的主跳转标识。
++- 不保存 Obsidian resource URL、blob URL、base64 或本机绝对路径。
++
++### 为什么不用 targetSceneId
++
++当前 Web MVP 中 `scene.id` 来源于中心化项目结构，适合 `project -> scenes -> anchors` 的数据模型。
++
++Obsidian 中用户面对的是文件系统。对于 sidecar 模型，图片路径比 scene id 更稳定、更可解释，也更容易跨文件跳转：
++
++```text
++targetImagePath = Demo/detail.png
++```
++
++如果后续引入中心化项目集合，可以在项目层生成临时 scene id，但 sidecar 文件里仍建议保留图片路径作为真实引用。
++
++## Sidecar 模型下的用户流程
++
++### 从图片打开
++
++用户在 Obsidian 文件列表中选中或打开图片，例如：
++
++```text
++Demo/home.png
++```
++
++插件提供命令：
++
++```text
++Open as interactive image
++```
++
++执行后：
++
++- 插件确认当前文件是图片。
++- 插件计算 sidecar 路径 `Demo/home.imghotpod.json`。
++- 如果 sidecar 存在，读取配置。
++- 如果 sidecar 不存在，创建内存中的空配置。
++- 插件打开自定义 View 并渲染图片画布。
++
++### 从配置文件打开
++
++插件也可以注册自定义扩展：
++
++```text
++.imghotpod.json
++```
++
++用户打开 `home.imghotpod.json` 时：
++
++- 插件读取配置中的 `imagePath`。
++- 插件找到对应图片文件。
++- 插件打开自定义 View。
++
++如果图片文件不存在，View 显示资源缺失错误。
++
++### 编辑模式
++
++编辑模式应运行在插件自己的 `ItemView` 中，不应改造 Obsidian 默认图片预览器。
++
++编辑流程：
++
++```text
++用户打开 home.png
++  -> 插件查找 home.imghotpod.json
++  -> 读取图片和配置
++  -> app.vault.getResourcePath(home.png)
++  -> Leaflet ImageOverlay 渲染图片
++  -> 用户框选热点
++  -> 右侧选择目标图片
++  -> 保存写回 home.imghotpod.json
++```
++
++编辑模式能力：
++
++- 使用 Leaflet 显示当前图片。
++- select 模式支持平移和缩放。
++- anchor 模式必须通过左键框选创建热点。
++- 单击空白区域不创建点锚点。
++- 右侧属性面板编辑热点标题、描述、区域、缩放和目标图片。
++- 目标图片选择来自当前目录或配置范围内的图片文件。
++- 保存时写入当前图片的 sidecar 文件。
++
++目标图片候选可以先限制在当前图片同目录：
++
++```text
++Demo/*.png
++Demo/*.jpg
++Demo/*.jpeg
++Demo/*.webp
++```
++
++后续再扩展为用户配置的搜索范围。
++
++### 正常预览和跳转
++
++预览模式与编辑模式共用同一个 `ItemView`，只是切换为只读状态。
++
++预览流程：
++
++```text
++当前图片 home.png
++  -> 读取 home.imghotpod.json
++  -> 渲染透明热点
++  -> 用户点击热点
++  -> action.targetImagePath = Demo/detail.png
++  -> 加载 detail.png
++  -> 查找 detail.imghotpod.json
++  -> 渲染 detail 的热点
++```
++
++如果目标图片没有 sidecar 文件：
++
++- 插件仍然跳转并显示目标图片。
++- 目标图片热点列表为空。
++- 用户可以切回编辑模式后为目标图片创建配置。
++
++回退历史记录：
++
++```json
++{
++  "imagePath": "Demo/home.png",
++  "view": {
++    "x": 960,
++    "y": 540,
++    "zoom": 0
++  }
++}
++```
++
++回退时：
++
++- 恢复上一张图片。
++- 恢复上一视图中心和缩放。
++- 不修改任何 sidecar 文件。
++
++### 图片选择
++
++预览模式需要提供图片选择能力。
++
++MVP 中图片列表可以来自当前目录：
++
++```text
++Demo/
++  home.png
++  detail.png
++  checkout.png
++```
++
++点击图片列表项时：
++
++- 加载对应图片。
++- 查找对应 sidecar。
++- 记录切换前的图片路径和视图到回退历史。
++
++### Sidecar 模型下的单页 HTML 导出
++
++导出 HTML 时，从当前图片开始收集所有可达图片。
++
++示例：
++
++```text
++home.png
++  -> home.imghotpod.json
++  -> target: detail.png
++  -> detail.imghotpod.json
++  -> target: checkout.png
++```
++
++导出流程：
++
++```text
++startImagePath
++  -> 读取 start sidecar
++  -> 遍历 scene action 的 targetImagePath
++  -> 递归读取目标图片 sidecar
++  -> 收集所有可达图片
++  -> 读取 Vault 图片二进制
++  -> 转换为 data URL
++  -> 生成 standalone exported graph
++  -> 生成 interactive-map.html
++```
++
++导出数据结构可以从 sidecar 图转换为 HTML Viewer 使用的图结构：
++
++```json
++{
++  "schemaVersion": "imghotpod-html/v1",
++  "startImagePath": "Demo/home.png",
++  "images": [
++    {
++      "path": "Demo/home.png",
++      "name": "home.png",
++      "width": 1920,
++      "height": 1080,
++      "dataUrl": "data:image/png;base64,...",
++      "anchors": []
++    }
++  ]
++}
++```
++
++导出的 HTML：
++
++- 不依赖 Vault。
++- 不依赖 Obsidian。
++- 图片使用 data URL。
++- Leaflet 可以继续通过 CDN 加载。
++- 支持图片列表、热点跳转、回退。
++- 不提供编辑能力。
++
++## Sidecar 方案与中心化项目方案对比
++
++| 维度 | Sidecar 方案 | 中心化项目方案 |
++| --- | --- | --- |
++| Obsidian 文件心智 | 更贴近文件系统 | 更像独立应用 |
++| 判断图片是否有配置 | 查找同名 sidecar 即可 | 需要扫描项目 scenes |
++| 单图迁移 | 图片和配置一起移动更直观 | 需要维护项目引用 |
++| 全局排序和起始页 | MVP 弱一些 | 天然支持 |
++| 多图片批量管理 | 需要后续增强 | 天然支持 |
++| 跳转引用 | `targetImagePath` | `targetSceneId` |
++| MVP 推荐程度 | 推荐 | 暂不作为主路径 |
++ 
++结论：Obsidian MVP 优先采用 sidecar 方案。中心化项目方案保留为后续“项目集合”能力。
+ 
+ ## 推荐用户流程
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:35:35Z)**_
+
+我已经追加了 sidecar 方案，但文档后半部分还有旧的中心化 project 描述。为了避免后面转 PRD 时产生冲突，我会把旧流程降级为“备选方案”，并把 MVP 范围改成 sidecar 优先。
+
+_**Agent (gpt-5.5 2026-05-08 15:35:51Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `docs/research/Obsidian 插件化调研.md`**
+
+```diff
+@@
+-## 推荐用户流程
++## 备选方案：中心化项目流程
++
++以下流程来自早期调研，适合后续做“项目集合”能力，不建议作为 Obsidian MVP 主路径。
+ 
+ ### 创建项目
+@@
+-## 数据契约
++## 数据契约
+ 
+-### 项目 JSON
++### Sidecar JSON
+ 
+-Obsidian 插件内的项目 JSON 仍沿用当前数据模型：
++Obsidian MVP 的主存储是图片同名 sidecar JSON：
+ 
+ ```json
+ {
+-  "schemaVersion": "leaflet-image-canvas/v1",
+-  "id": "project-leaflet-image-canvas",
+-  "title": "Leaflet 图片画布 MVP",
+-  "startSceneId": "scene-01",
+-  "scenes": []
++  "schemaVersion": "imghotpod-image/v1",
++  "imagePath": "HotspotDemo/images/home.png",
++  "imageWidth": 1920,
++  "imageHeight": 1080,
++  "anchors": []
+ }
+ ```
+ 
+-`scenes[*].image.url` 保存 Vault 相对路径，例如：
++`imagePath` 和 `anchors[*].action.targetImagePath` 保存 Vault 相对路径，例如：
+ 
+ ```text
+-HotspotDemo/images/scene-01.png
++HotspotDemo/images/home.png
++HotspotDemo/images/detail.png
+ ```
+ 
+-项目 JSON 不保存：
++sidecar JSON 不保存：
+ 
+ - base64 图片。
+ - Obsidian resource URL。
+ - blob URL。
+ - 本机绝对路径。
+ - HTTP 本地服务地址。
++
++### 中心化项目 JSON
++
++中心化 `project.imghotpod.json` 可以作为后续增强能力，用于项目标题、起始图片、全局排序和批量管理。
++
++如果后续引入中心化项目文件，仍应遵守：
++
++- 项目文件只保存 Vault 相对图片路径。
++- 不保存图片二进制或 data URL。
++- 可以在运行时从图片路径派生 scene id，但不应替代真实文件引用。
+@@
+ ### 导出 HTML
+ 
+-导出 HTML 中的 `exportedProject.scenes[*].image.url` 替换为：
++导出 HTML 中的图片引用替换为：
+ 
+ ```text
+ data:image/png;base64,...
+ ```
+ 
+-该替换只发生在导出副本中，不回写项目 JSON。
++该替换只发生在导出副本中，不回写 sidecar JSON 或中心化项目 JSON。
+@@
+ ### 包含
+ 
+ - 桌面端 Obsidian 插件。
+-- 基于 Vault 图片目录创建项目。
+-- 打开和保存项目 JSON。
++- 从图片文件打开交互式图片 View。
++- 查找、创建、读取和保存同名 sidecar JSON。
+ - 编辑模式。
+ - 预览模式。
+-- Scene 跳转 action。
++- 基于 `targetImagePath` 的图片跳转 action。
+ - 回退逻辑。
+-- Scene 列表选择。
++- 图片列表选择。
+ - 单页 HTML 导出。
+ - 导出失败错误提示。
+@@
+ - panel/url action 恢复。
+ - 自动同步外部图片目录变化。
+ - 图片裁剪、压缩或重采样。
+ - 多项目管理后台。
++- 中心化 `project.imghotpod.json` 项目集合能力。
+@@
+ ### Vault 文件路径稳定性
+ 
+-项目 JSON 使用 Vault 相对路径保存图片。用户移动或重命名图片后，项目会找不到资源。
++sidecar JSON 使用 Vault 相对路径保存当前图片和目标图片。用户移动或重命名图片后，配置可能找不到资源。
+ 
+ MVP 可以先提示缺失资源，不做自动修复。
+@@
+ ### 文件写入冲突
+ 
+-如果用户在外部修改了项目 JSON，直接保存可能覆盖外部修改。
++如果用户在外部修改了 sidecar JSON，直接保存可能覆盖外部修改。
+ 
+ MVP 可以先采用简单保存策略，后续再增加保存前版本检查。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:35:58Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,360p' 'docs/research/Obsidian 插件化调研.md'`</summary>
+```
+Chunk ID: 6072e6
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2444
+Output:
+# Obsidian 插件化调研
+
+## 背景
+
+当前项目已经完成 Leaflet 图片画布 MVP 的核心流程：基于图片生成 Scene、框选热点、设置图片间跳转、编辑模式、预览模式、回退逻辑、保存 `project.json`，以及导出单页 HTML 预览。
+
+下一步需要评估：如何将当前 Web MVP 转化为 Obsidian 插件，让用户可以在 Obsidian Vault 内完成同样的完整流程。
+
+参考资料：
+
+- Obsidian Developer Docs: https://docs.obsidian.md/
+- Build a plugin: https://docs.obsidian.md/Plugins/Getting%20started/Build%20a%20plugin
+- Vault API: https://docs.obsidian.md/Plugins/Vault
+- Sample Plugin: https://github.com/obsidianmd/obsidian-sample-plugin
+
+## 调研结论
+
+可以实现 Obsidian 插件化，但不建议把当前 Web App 原样搬进 Obsidian。
+
+更合理的方式是将当前逻辑拆成三层：
+
+- 共享业务层：复用项目数据模型、坐标转换、校验、action 执行、单页 HTML 导出生成逻辑。
+- Obsidian 适配层：替换图片发现、图片 URL 解析、项目文件保存、HTML 文件输出。
+- 插件宿主层：使用 Obsidian Plugin、Command、Custom View、Notice 和 Vault API 提供入口与文件能力。
+
+进一步调研后，Obsidian MVP 更推荐采用“图片文件 + 同名 sidecar 配置文件”的模型，而不是优先采用中心化 `project.imghotpod.json`。
+
+原因：
+
+- Obsidian 用户天然围绕文件组织内容。
+- 通过同名配置文件可以直接判断某张图片是否已有热点和跳转配置。
+- 图片可以独立存在，没有配置时也可以作为跳转目标。
+- 移动、复制、分享单张图片及其配置时，文件关系更直观。
+- 中心化项目文件可以作为后续增强能力，用于项目标题、全局排序、起始页和批量管理。
+
+## MVP 目标
+
+Obsidian 插件 MVP 需要支持完整流程验证：
+
+1. 用户在 Vault 中打开一张图片。
+2. 插件查找是否存在同名 sidecar 配置文件。
+3. 插件在 Obsidian 自定义 View 中打开图片画布。
+4. 用户在编辑模式下框选热点区域。
+5. 用户为热点选择目标图片。
+6. 用户保存当前图片的 sidecar 配置文件。
+7. 用户切换到预览模式验证跳转、回退和图片选择。
+8. 用户导出单页 HTML，导出的 HTML 内嵌所有可达图片的 data URL，可独立打开。
+
+## 推荐方案：图片同名 Sidecar 配置
+
+Obsidian MVP 推荐使用同名 sidecar 文件作为图片热点配置的主存储。
+
+示例：
+
+```text
+Demo/
+  home.png
+  home.imghotpod.json
+
+  detail.png
+  detail.imghotpod.json
+
+  checkout.png
+```
+
+含义：
+
+- `home.png` 是原始图片。
+- `home.imghotpod.json` 是 `home.png` 的热点和跳转配置。
+- `detail.png` 有自己的热点和跳转配置。
+- `checkout.png` 没有同名配置文件，表示它目前没有热点，但仍然可以作为跳转目标。
+
+这种模型下，“当前图片是否有对应跳转配置”的判断非常直接：
+
+```text
+imagePath = Demo/home.png
+sidecarPath = Demo/home.imghotpod.json
+```
+
+如果 sidecar 文件存在，插件读取并渲染热点；如果不存在，插件以空热点配置打开图片。
+
+### Sidecar 数据契约
+
+sidecar 文件建议使用独立于 Web MVP 中 `InteractiveMapProject` 的轻量结构：
+
+```json
+{
+  "schemaVersion": "imghotpod-image/v1",
+  "imagePath": "Demo/home.png",
+  "imageWidth": 1920,
+  "imageHeight": 1080,
+  "anchors": [
+    {
+      "id": "anchor-01",
+      "title": "进入详情页",
+      "description": "",
+      "x": 450,
+      "y": 265,
+      "zoom": 1,
+      "region": {
+        "x": 360,
+        "y": 220,
+        "width": 180,
+        "height": 90
+      },
+      "style": {
+        "color": "#2d5f9a",
+        "size": 16
+      },
+      "action": {
+        "type": "scene",
+        "targetImagePath": "Demo/detail.png",
+        "focusAnchorId": null
+      }
+    }
+  ]
+}
+```
+
+关键变化：
+
+- `imagePath` 保存当前图片的 Vault 相对路径。
+- `action.targetImagePath` 保存跳转目标图片的 Vault 相对路径。
+- 不使用 `targetSceneId` 作为 Obsidian MVP 的主跳转标识。
+- 不保存 Obsidian resource URL、blob URL、base64 或本机绝对路径。
+
+### 为什么不用 targetSceneId
+
+当前 Web MVP 中 `scene.id` 来源于中心化项目结构，适合 `project -> scenes -> anchors` 的数据模型。
+
+Obsidian 中用户面对的是文件系统。对于 sidecar 模型，图片路径比 scene id 更稳定、更可解释，也更容易跨文件跳转：
+
+```text
+targetImagePath = Demo/detail.png
+```
+
+如果后续引入中心化项目集合，可以在项目层生成临时 scene id，但 sidecar 文件里仍建议保留图片路径作为真实引用。
+
+## Sidecar 模型下的用户流程
+
+### 从图片打开
+
+用户在 Obsidian 文件列表中选中或打开图片，例如：
+
+```text
+Demo/home.png
+```
+
+插件提供命令：
+
+```text
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:35:58Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '360,760p' 'docs/research/Obsidian 插件化调研.md'`</summary>
+```
+Chunk ID: 1b3be3
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2206
+Output:
+插件提供命令：
+
+```text
+Create image canvas project
+```
+
+执行后：
+
+- 插件扫描图片目录。
+- 每张图片生成一个 Scene。
+- 创建项目文件：
+
+```text
+HotspotDemo/project.imghotpod.json
+```
+
+### 打开项目
+
+插件提供命令：
+
+```text
+Open image canvas project
+```
+
+用户选择或从当前文件打开 `project.imghotpod.json` 后：
+
+- 插件打开自定义 View。
+- View 读取项目 JSON。
+- View 根据项目里的图片相对路径加载 Vault 图片。
+- 默认进入编辑模式。
+
+### 编辑模式
+
+编辑模式保留当前 MVP 的核心能力：
+
+- 左侧 Scene 列表。
+- 中间 Leaflet 图片画布。
+- 右侧热点属性面板。
+- select 模式平移图片。
+- anchor 模式左键框选热点区域。
+- 热点 action 仅支持 `scene` 跳转。
+- 目标 Scene 通过当前项目已有图片选择。
+- 保存按钮将项目写回 Vault JSON 文件。
+
+### 预览模式
+
+预览模式保留当前 MVP 的只读能力：
+
+- 禁止新增、拖动、删除或编辑热点。
+- 热点默认透明。
+- 鼠标悬停热点时显示手型和可点击状态。
+- 点击热点跳转到目标 Scene。
+- 支持回退到上一 Scene 和上一视图。
+- 支持从 Scene 列表直接选择任意图片预览。
+
+### 导出单页 HTML
+
+预览模式显示：
+
+```text
+导出 HTML
+```
+
+点击后：
+
+- 插件执行完整项目校验。
+- 插件读取项目中每张图片对应的 Vault 文件。
+- 插件将图片转为 base64 data URL。
+- 插件生成 `exportedProject`，不修改当前项目 JSON。
+- 插件生成单页 HTML。
+- 插件写入 Vault：
+
+```text
+HotspotDemo/interactive-map.html
+```
+
+导出的 HTML：
+
+- 内嵌项目 JSON。
+- 内嵌图片 data URL。
+- 可以通过 CDN 加载 Leaflet。
+- 支持只读预览、Scene 列表、热点跳转、回退。
+- 不提供编辑、保存、导入或再次导出能力。
+
+## 当前逻辑迁移评估
+
+### 可直接复用
+
+以下模块可以作为共享业务层迁移：
+
+```text
+src/lib/types.ts
+src/lib/project.ts
+src/lib/validation.ts
+src/lib/coordinates.ts
+src/lib/actionRunner.ts
+```
+
+这些模块主要处理：
+
+- 项目 Schema。
+- Scene 与 Anchor 数据结构。
+- 图片像素坐标。
+- 热点区域数据。
+- `scene` action。
+- 项目校验。
+- 数据更新。
+
+### 可部分复用
+
+以下模块或组件可以保留主体逻辑，但需要改造输入输出：
+
+```text
+src/App.tsx
+src/components/LeafletCanvas.tsx
+src/components/SceneRail.tsx
+src/components/InspectorPanel.tsx
+src/styles.css
+```
+
+需要改造点：
+
+- 不再从 `STATIC_IMAGE_ASSETS` 初始化项目。
+- 不再依赖浏览器下载。
+- 不再依赖 `/assets/docs-img/...`。
+- 保存和导入由 Obsidian Vault API 接管。
+- 错误提示同时写入 View 内状态和 Obsidian Notice。
+
+### 需要替换
+
+以下逻辑在 Obsidian 插件中需要替换：
+
+```text
+src/main.tsx
+src/lib/assets.ts
+src/lib/assetResolver.ts
+src/lib/imageManifest.ts
+server/index.ts
+```
+
+替换原因：
+
+- Obsidian 插件不需要 Express 本地服务。
+- 图片来源不是固定 `docs/img`。
+- 图片运行时 URL 应由 Obsidian 提供。
+- 插件入口不是浏览器 HTML，而是 Obsidian Plugin 主类。
+
+## Obsidian 插件架构建议
+
+建议以官方 sample plugin 为基础创建插件工程。
+
+推荐目录结构：
+
+```text
+obsidian-plugin/
+  manifest.json
+  main.ts
+  styles.css
+  src/
+    main.ts
+    ImageCanvasPlugin.ts
+    views/
+      ImageCanvasView.ts
+    adapters/
+      obsidianAssets.ts
+      obsidianProjectStore.ts
+      obsidianHtmlExport.ts
+    react/
+      AppRoot.tsx
+    shared/
+      types.ts
+      project.ts
+      validation.ts
+      coordinates.ts
+      actionRunner.ts
+```
+
+### Plugin 主类
+
+职责：
+
+- 注册命令。
+- 注册 ribbon icon。
+- 注册自定义 View。
+- 加载和保存插件设置。
+- 打开项目 View。
+
+建议命令：
+
+```text
+Create image canvas project
+Open image canvas project
+Export current image canvas as HTML
+```
+
+### 自定义 View
+
+职责：
+
+- 在 Obsidian Workspace 中承载 React 应用。
+- 接收当前项目文件路径。
+- 挂载和卸载 React root。
+- 与 Obsidian Plugin 主类通信。
+
+### Obsidian Assets Adapter
+
+职责：
+
+- 扫描 Vault 图片目录。
+- 过滤图片文件。
+- 获取图片宽高。
+- 将 Vault 图片路径解析为 Leaflet 可用 URL。
+
+编辑和预览时的数据流：
+
+```text
+Vault 图片文件
+  -> TFile
+  -> app.vault.getResourcePath(file)
+  -> Leaflet ImageOverlay
+```
+
+### Obsidian Project Store
+
+职责：
+
+- 创建项目 JSON。
+- 读取项目 JSON。
+- 保存项目 JSON。
+- 避免覆盖外部修改。
+- 保持项目 JSON 内图片路径为 Vault 相对路径。
+
+项目保存时的数据流：
+
+```text
+InteractiveMapProject
+  -> serializeProject()
+  -> project.imghotpod.json
+  -> Vault 文件
+```
+
+### Obsidian HTML Export Adapter
+
+职责：
+
+- 执行完整校验。
+- 根据项目图片路径�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:36:03Z)**_
+
+已更新到：
+
+[Obsidian 插件化调研.md](/Users/logo/self_repo/imghotpod/docs/research/Obsidian%20插件化调研.md)
+
+这次补充并调整了重点：
+
+- 明确 Obsidian MVP 推荐采用“图片文件 + 同名 sidecar 配置文件”。
+- 增加了 `home.png` / `home.imghotpod.json` 的文件管理模型。
+- 说明了如何判断图片是否已有跳转配置。
+- 补充了从图片打开、从配置文件打开、编辑模式、预览跳转、回退、图片选择、单页 HTML 导出的完整流程。
+- 将原来的中心化 `project.imghotpod.json` 方案降级为后续“项目集合”增强能力。
+- 更新了 MVP 范围和数据契约，主路径改为 `targetImagePath`，不再以 `targetSceneId` 作为 Obsidian MVP 的核心引用。
+
+---
+
+_**User (2026-05-08 15:41:26Z)**_
+
+$openspec-explore  docs/research/Obsidian 插件化调研.md
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 15:41:35Z)**_
+
+我会进入 `$openspec-explore`，只做调研和需求完整性分析，不改代码也不写 spec。先看当前 OpenSpec 状态和这份 research 文档，再从用户历程、数据模型、Obsidian API 适配和导出闭环几个角度检查缺口。
+
+_**Agent (gpt-5.5 2026-05-08 15:41:35Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec list --json`</summary>
+```
+Chunk ID: 8d9bb2
+Wall time: 1.0021 seconds
+Process running with session ID 13768
+Original token count: 54
+Output:
+{
+  "changes": [
+    {
+      "name": "add-single-html-preview-export",
+      "completedTasks": 0,
+      "totalTasks": 24,
+      "lastModified": "2026-05-08T14:57:56.400Z",
+      "status": "in-progress"
+    }
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:41:35Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,420p' 'docs/research/Obsidian 插件化调研.md'`</summary>
+```
+Chunk ID: a09c00
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2768
+Output:
+# Obsidian 插件化调研
+
+## 背景
+
+当前项目已经完成 Leaflet 图片画布 MVP 的核心流程：基于图片生成 Scene、框选热点、设置图片间跳转、编辑模式、预览模式、回退逻辑、保存 `project.json`，以及导出单页 HTML 预览。
+
+下一步需要评估：如何将当前 Web MVP 转化为 Obsidian 插件，让用户可以在 Obsidian Vault 内完成同样的完整流程。
+
+参考资料：
+
+- Obsidian Developer Docs: https://docs.obsidian.md/
+- Build a plugin: https://docs.obsidian.md/Plugins/Getting%20started/Build%20a%20plugin
+- Vault API: https://docs.obsidian.md/Plugins/Vault
+- Sample Plugin: https://github.com/obsidianmd/obsidian-sample-plugin
+
+## 调研结论
+
+可以实现 Obsidian 插件化，但不建议把当前 Web App 原样搬进 Obsidian。
+
+更合理的方式是将当前逻辑拆成三层：
+
+- 共享业务层：复用项目数据模型、坐标转换、校验、action 执行、单页 HTML 导出生成逻辑。
+- Obsidian 适配层：替换图片发现、图片 URL 解析、项目文件保存、HTML 文件输出。
+- 插件宿主层：使用 Obsidian Plugin、Command、Custom View、Notice 和 Vault API 提供入口与文件能力。
+
+进一步调研后，Obsidian MVP 更推荐采用“图片文件 + 同名 sidecar 配置文件”的模型，而不是优先采用中心化 `project.imghotpod.json`。
+
+原因：
+
+- Obsidian 用户天然围绕文件组织内容。
+- 通过同名配置文件可以直接判断某张图片是否已有热点和跳转配置。
+- 图片可以独立存在，没有配置时也可以作为跳转目标。
+- 移动、复制、分享单张图片及其配置时，文件关系更直观。
+- 中心化项目文件可以作为后续增强能力，用于项目标题、全局排序、起始页和批量管理。
+
+## MVP 目标
+
+Obsidian 插件 MVP 需要支持完整流程验证：
+
+1. 用户在 Vault 中打开一张图片。
+2. 插件查找是否存在同名 sidecar 配置文件。
+3. 插件在 Obsidian 自定义 View 中打开图片画布。
+4. 用户在编辑模式下框选热点区域。
+5. 用户为热点选择目标图片。
+6. 用户保存当前图片的 sidecar 配置文件。
+7. 用户切换到预览模式验证跳转、回退和图片选择。
+8. 用户导出单页 HTML，导出的 HTML 内嵌所有可达图片的 data URL，可独立打开。
+
+## 推荐方案：图片同名 Sidecar 配置
+
+Obsidian MVP 推荐使用同名 sidecar 文件作为图片热点配置的主存储。
+
+示例：
+
+```text
+Demo/
+  home.png
+  home.imghotpod.json
+
+  detail.png
+  detail.imghotpod.json
+
+  checkout.png
+```
+
+含义：
+
+- `home.png` 是原始图片。
+- `home.imghotpod.json` 是 `home.png` 的热点和跳转配置。
+- `detail.png` 有自己的热点和跳转配置。
+- `checkout.png` 没有同名配置文件，表示它目前没有热点，但仍然可以作为跳转目标。
+
+这种模型下，“当前图片是否有对应跳转配置”的判断非常直接：
+
+```text
+imagePath = Demo/home.png
+sidecarPath = Demo/home.imghotpod.json
+```
+
+如果 sidecar 文件存在，插件读取并渲染热点；如果不存在，插件以空热点配置打开图片。
+
+### Sidecar 数据契约
+
+sidecar 文件建议使用独立于 Web MVP 中 `InteractiveMapProject` 的轻量结构：
+
+```json
+{
+  "schemaVersion": "imghotpod-image/v1",
+  "imagePath": "Demo/home.png",
+  "imageWidth": 1920,
+  "imageHeight": 1080,
+  "anchors": [
+    {
+      "id": "anchor-01",
+      "title": "进入详情页",
+      "description": "",
+      "x": 450,
+      "y": 265,
+      "zoom": 1,
+      "region": {
+        "x": 360,
+        "y": 220,
+        "width": 180,
+        "height": 90
+      },
+      "style": {
+        "color": "#2d5f9a",
+        "size": 16
+      },
+      "action": {
+        "type": "scene",
+        "targetImagePath": "Demo/detail.png",
+        "focusAnchorId": null
+      }
+    }
+  ]
+}
+```
+
+关键变化：
+
+- `imagePath` 保存当前图片的 Vault 相对路径。
+- `action.targetImagePath` 保存跳转目标图片的 Vault 相对路径。
+- 不使用 `targetSceneId` 作为 Obsidian MVP 的主跳转标识。
+- 不保存 Obsidian resource URL、blob URL、base64 或本机绝对路径。
+
+### 为什么不用 targetSceneId
+
+当前 Web MVP 中 `scene.id` 来源于中心化项目结构，适合 `project -> scenes -> anchors` 的数据模型。
+
+Obsidian 中用户面对的是文件系统。对于 sidecar 模型，图片路径比 scene id 更稳定、更可解释，也更容易跨文件跳转：
+
+```text
+targetImagePath = Demo/detail.png
+```
+
+如果后续引入中心化项目集合，可以在项目层生成临时 scene id，但 sidecar 文件里仍建议保留图片路径作为真实引用。
+
+## Sidecar 模型下的用户流程
+
+### 从图片打开
+
+用户在 Obsidian 文件列表中选中或打开图片，例如：
+
+```text
+Demo/home.png
+```
+
+插件提供命令：
+
+```text
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:41:35Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '420,820p' 'docs/research/Obsidian 插件化调研.md'`</summary>
+```
+Chunk ID: 778e92
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1880
+Output:
+导出 HTML
+```
+
+点击后：
+
+- 插件执行完整项目校验。
+- 插件读取项目中每张图片对应的 Vault 文件。
+- 插件将图片转为 base64 data URL。
+- 插件生成 `exportedProject`，不修改当前项目 JSON。
+- 插件生成单页 HTML。
+- 插件写入 Vault：
+
+```text
+HotspotDemo/interactive-map.html
+```
+
+导出的 HTML：
+
+- 内嵌项目 JSON。
+- 内嵌图片 data URL。
+- 可以通过 CDN 加载 Leaflet。
+- 支持只读预览、Scene 列表、热点跳转、回退。
+- 不提供编辑、保存、导入或再次导出能力。
+
+## 当前逻辑迁移评估
+
+### 可直接复用
+
+以下模块可以作为共享业务层迁移：
+
+```text
+src/lib/types.ts
+src/lib/project.ts
+src/lib/validation.ts
+src/lib/coordinates.ts
+src/lib/actionRunner.ts
+```
+
+这些模块主要处理：
+
+- 项目 Schema。
+- Scene 与 Anchor 数据结构。
+- 图片像素坐标。
+- 热点区域数据。
+- `scene` action。
+- 项目校验。
+- 数据更新。
+
+### 可部分复用
+
+以下模块或组件可以保留主体逻辑，但需要改造输入输出：
+
+```text
+src/App.tsx
+src/components/LeafletCanvas.tsx
+src/components/SceneRail.tsx
+src/components/InspectorPanel.tsx
+src/styles.css
+```
+
+需要改造点：
+
+- 不再从 `STATIC_IMAGE_ASSETS` 初始化项目。
+- 不再依赖浏览器下载。
+- 不再依赖 `/assets/docs-img/...`。
+- 保存和导入由 Obsidian Vault API 接管。
+- 错误提示同时写入 View 内状态和 Obsidian Notice。
+
+### 需要替换
+
+以下逻辑在 Obsidian 插件中需要替换：
+
+```text
+src/main.tsx
+src/lib/assets.ts
+src/lib/assetResolver.ts
+src/lib/imageManifest.ts
+server/index.ts
+```
+
+替换原因：
+
+- Obsidian 插件不需要 Express 本地服务。
+- 图片来源不是固定 `docs/img`。
+- 图片运行时 URL 应由 Obsidian 提供。
+- 插件入口不是浏览器 HTML，而是 Obsidian Plugin 主类。
+
+## Obsidian 插件架构建议
+
+建议以官方 sample plugin 为基础创建插件工程。
+
+推荐目录结构：
+
+```text
+obsidian-plugin/
+  manifest.json
+  main.ts
+  styles.css
+  src/
+    main.ts
+    ImageCanvasPlugin.ts
+    views/
+      ImageCanvasView.ts
+    adapters/
+      obsidianAssets.ts
+      obsidianProjectStore.ts
+      obsidianHtmlExport.ts
+    react/
+      AppRoot.tsx
+    shared/
+      types.ts
+      project.ts
+      validation.ts
+      coordinates.ts
+      actionRunner.ts
+```
+
+### Plugin 主类
+
+职责：
+
+- 注册命令。
+- 注册 ribbon icon。
+- 注册自定义 View。
+- 加载和保存插件设置。
+- 打开项目 View。
+
+建议命令：
+
+```text
+Create image canvas project
+Open image canvas project
+Export current image canvas as HTML
+```
+
+### 自定义 View
+
+职责：
+
+- 在 Obsidian Workspace 中承载 React 应用。
+- 接收当前项目文件路径。
+- 挂载和卸载 React root。
+- 与 Obsidian Plugin 主类通信。
+
+### Obsidian Assets Adapter
+
+职责：
+
+- 扫描 Vault 图片目录。
+- 过滤图片文件。
+- 获取图片宽高。
+- 将 Vault 图片路径解析为 Leaflet 可用 URL。
+
+编辑和预览时的数据流：
+
+```text
+Vault 图片文件
+  -> TFile
+  -> app.vault.getResourcePath(file)
+  -> Leaflet ImageOverlay
+```
+
+### Obsidian Project Store
+
+职责：
+
+- 创建项目 JSON。
+- 读取项目 JSON。
+- 保存项目 JSON。
+- 避免覆盖外部修改。
+- 保持项目 JSON 内图片路径为 Vault 相对路径。
+
+项目保存时的数据流：
+
+```text
+InteractiveMapProject
+  -> serializeProject()
+  -> project.imghotpod.json
+  -> Vault 文件
+```
+
+### Obsidian HTML Export Adapter
+
+职责：
+
+- 执行完整校验。
+- 根据项目图片路径读取 Vault 图片文件。
+- 转换为 data URL。
+- 生成单页 HTML。
+- 写入 `interactive-map.html`。
+- 失败时不修改项目、不改变 dirty、不影响当前预览历史。
+
+导出数据流：
+
+```text
+project.imghotpod.json
+  -> scenes[*].image.url
+  -> Vault TFile
+  -> ArrayBuffer
+  -> base64 data URL
+  -> exportedProject
+  -> standalone HTML
+  -> Vault interactive-map.html
+```
+
+## 数据契约
+
+### Sidecar JSON
+
+Obsidian MVP 的主存储是图片同名 sidecar JSON：
+
+```json
+{
+  "schemaVersion": "imghotpod-image/v1",
+  "imagePath": "HotspotDemo/images/home.png",
+  "imageWidth": 1920,
+  "imageHeight": 1080,
+  "anchors": []
+}
+```
+
+`imagePath` 和 `anchors[*].action.targetImagePath` 保存 Vault 相对路径，例如：
+
+```text
+HotspotDemo/images/home.png
+HotspotDemo/images/detail.png
+```
+
+sidecar JSON 不保存：
+
+- base64 图片。
+- Obsidian resource URL。
+- blob URL。
+- 本机绝对路径。
+- HTTP 本地服务地址。
+
+### 中心化项目 JSON
+
+中心化 `project.imghotpod.json` 可以作为后续增强能力，用于项目标题、起始图片、全局排序和批量管理。
+
+如果后续引入中心化项目文件，仍应遵守：
+
+- 项目文件只保存 Vault 相对图片路径。
+- 不保存图片二进制或 data URL。
+- 可以在运行时从图片�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:41:35Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' openspec/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 8a3c38
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2942
+Output:
+## Purpose
+
+定义 Leaflet 图片画布 MVP 的正式能力边界：基于 `docs/img` 原始图片生成 Scene，支持框选热点、图片间跳转、内置只读预览、显式 `project.json` 保存/导入/导出，以及对应的数据校验和资源解析规则。
+
+## Requirements
+
+### Requirement: 基于 docs/img 全量生成 Scene
+
+系统 SHALL 使用 `docs/img` 目录下当前全部原始图片生成项目 Scene，每张图片对应一个独立 Scene。
+
+#### Scenario: 创建项目生成全部 Scene
+- **WHEN** 用户创建新项目
+- **THEN** 系统 SHALL 按 `docs/img` 目录排序读取当前全部图片并创建对应数量的 Scene
+- **AND** 当前目录包含 8 张图片时系统 SHALL 创建 8 个 Scene
+
+#### Scenario: 默认起始 Scene
+- **WHEN** 系统完成新项目初始化
+- **THEN** `startSceneId` SHALL 指向排序后的第一张图片对应的 Scene
+- **AND** 编辑器 SHALL 默认选中该 Scene
+
+#### Scenario: 图片路径来源
+- **WHEN** 系统生成 SceneImage
+- **THEN** `SceneImage.url` SHALL 保存指向 `docs/img` 原始图片的相对路径
+- **AND** 系统 MUST NOT 将图片二进制或 data URL 写入 `project.json`
+
+### Requirement: 通过资源解析层访问图片
+
+系统 SHALL 将项目数据中的图片相对路径解析为浏览器可访问 URL，并为后续 Node 本地文件服务器保留扩展点。
+
+#### Scenario: 解析 demo 图片路径
+- **WHEN** Scene 使用 `docs/img/example.png` 作为 `SceneImage.url`
+- **THEN** 系统 SHALL 通过 `assetResolver` 将其解析为运行时可访问 URL
+- **AND** Leaflet 渲染层 SHALL 使用解析后的 URL 加载图片
+
+#### Scenario: 项目数据不保存运行时 URL
+- **WHEN** 系统保存或导出 `project.json`
+- **THEN** `SceneImage.url` SHALL 保留稳定相对路径
+- **AND** 文件 MUST NOT 保存带端口、host 或临时 object URL 的运行时地址
+
+#### Scenario: 图片列表服务
+- **WHEN** Node TypeScript 本地服务可用
+- **THEN** 系统 SHOULD 提供图片列表接口或等价服务边界
+- **AND** 图片列表 SHALL 包含相对路径、运行时 URL、宽度、高度和可选 alt 信息
+
+### Requirement: 使用 Leaflet 渲染图片画布
+
+系统 SHALL 使用 Leaflet 的 `L.CRS.Simple` 和 `L.ImageOverlay` 将每个 Scene 图片渲染为可拖拽、可缩放的图片画布。
+
+#### Scenario: 渲染 Scene 图片
+- **WHEN** 用户打开或切换到任一 Scene
+- **THEN** 系统 SHALL 使用该 Scene 的图片路径和 bounds 渲染图片 overlay
+- **AND** bounds SHALL 使用 `[[0, 0], [image.height, image.width]]`
+
+#### Scenario: 拖拽和缩放图片
+- **WHEN** 用户在编辑模式或预览模式拖拽、滚轮缩放、双击缩放图片
+- **THEN** 系统 SHALL 更新 Leaflet 视图
+- **AND** 图片 SHALL 保持在配置的 bounds 约束内
+
+#### Scenario: select 模式下以 Sketch 风格平移图片
+- **WHEN** 编辑器处于编辑模式且 `selectedTool` 为 `select`
+- **THEN** 用户 SHALL 能通过鼠标左键拖拽平移图片
+- **AND** 用户 SHALL 能按住空格键进入抓手平移状态
+- **AND** 用户 SHALL 能使用 Mac 触控板双指滚动平移图片
+- **AND** 用户 SHALL 能按住 Option/Alt、Command/Meta 或 Ctrl 后滚动进行缩放
+
+#### Scenario: 适配容器
+- **WHEN** 用户打开或切换 Scene
+- **THEN** 系统 SHALL 对图片 bounds 执行 `fitBounds`
+- **AND** 系统 MUST NOT 使用固定 `initialView.zoom` 导致图片默认放大超出中间画布
+
+#### Scenario: Scene 列表收起和展开
+- **WHEN** 用户点击 Scene 列表收起按钮
+- **THEN** 左侧 Scene 面板 SHALL 收起为窄栏
+- **AND** Leaflet 图片画布 SHALL 自动扩展占用释放出的宽度
+- **WHEN** 用户点击展开按钮
+- **THEN** 系统 SHALL 恢复 Scene 列表
+
+#### Scenario: 编辑热点不改变当前缩放
+- **WHEN** 用户框选创建热点、选中热点或修改热点配置
+- **THEN** 系统 SHALL 保持当前 Leaflet 缩放和平移状态
+- **AND** 系统 MUST NOT 因为 Scene 数据更新而自动放大图片
+
+#### Scenario: 图片画布不遮挡属性面板
+- **WHEN** 编辑器显示右侧属性面板
+- **THEN** Leaflet 图片和交互 layer SHALL 被限制在中间画布区域内
+- **AND** 图片 layer MUST NOT 覆盖或遮挡右侧属性面板
+
+### Requirement: 使用图片像素坐标存储位置
+
+系统 SHALL 使用图片像素坐标 `x/y` 作为锚点和视角位置的项目存储格式。
+
+#### Scenario: 从 Leaflet 坐标保存锚点
+- **WHEN** 用户在地图上新增或拖动锚点
+- **THEN** 系统 SHALL 将 Leaflet 坐标转换为图片像素坐标
+- **AND** `anchor.x` SHALL 等于 Leaflet `lng` 的四舍五入值
+- **AND** `anchor.y` SHALL 等于 Leaflet `lat` 的四舍五入值
+
+#### Scenario: 从项目数据渲染锚点
+- **WHEN** 系统渲染已有锚点
+- **THEN** 系统 SHALL 将 `anchor.x/y` 转换为 Leaflet `latLng(y, x)`
+
+#### Scenario: 禁止存储 Lea
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:41:43Z)**_
+
+这份 research 已经有比较清晰的方向：Obsidian MVP 用 sidecar，而不是中心化 project。现在我会再看当前 HTML 导出 change，因为它还在 active 状态，避免后续 Obsidian 方案和正在推进的单页导出能力打架。
+
+_**Agent (gpt-5.5 2026-05-08 15:41:43Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: ee0a47
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:41:43Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,240p' openspec/changes/add-single-html-preview-export/proposal.md`</summary>
+```
+Chunk ID: 117def
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 505
+Output:
+## Why
+
+当前 MVP 已经具备内置只读预览，但预览效果仍依赖编辑器应用、`docs/img` 原始图片目录和本地服务。用户需要一个更容易分享和演示的交付物：在预览页一键导出单个 HTML 文件，让接收方无需运行项目即可查看当前图片跳转效果。
+
+## What Changes
+
+- 在预览页面新增“导出 HTML”入口，导出期间显示“生成 HTML...”并禁止重复点击。
+- 导出前复用完整业务校验；校验失败不下载文件。
+- 生成 `interactive-map.html`，内嵌当前项目配置和所有 Scene 图片的 base64 data URL。
+- 为 HTML 导出生成独立 `exportedProject`，将 `scenes[*].image.url` 替换为 data URL，但不回写编辑器当前项目。
+- 导出的 HTML 使用轻量只读 Viewer，支持项目标题、Scene 数量、当前 Scene、Scene 列表、Leaflet 画布、热点跳转和回退。
+- 导出的 HTML 允许通过 CDN 加载 Leaflet JS/CSS，不要求完全离线。
+- 导出失败时不改变 `dirty`、不修改当前项目、不退出预览模式、不清空预览历史。
+- 保持当前 `project.json` 保存/导出逻辑不变，仍不写入图片二进制或 data URL。
+
+## Capabilities
+
+### New Capabilities
+
+无。
+
+### Modified Capabilities
+
+- `leaflet-image-canvas`: 增加从内置只读预览导出单页 HTML 预览交付物的需求。
+
+## Impact
+
+- 影响 `src/App.tsx` 顶部工具栏和预览模式状态，新增导出 HTML 入口和生成中状态。
+- 新增 HTML 导出模块，负责完整校验、图片 fetch、Blob 转 data URL、`exportedProject` 生成、HTML 字符串生成和下载。
+- 新增轻量 Viewer template/runtime，用于导出的 HTML 文件中复现当前只读预览核心交互。
+- 可能新增针对 HTML 生成、data URL 替换和导出失败路径的单元测试。
+- 不引入新的本地后端接口；导出读取现有 `assetResolver` 解析后的图片 URL。
+- 导出 HTML 依赖 Leaflet CDN 可用，完全离线版本作为后续扩展。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:41:43Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' openspec/changes/add-single-html-preview-export/design.md`</summary>
+```
+Chunk ID: 013ef8
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1179
+Output:
+## Context
+
+现有应用已经有两类导出能力：保存/导出 `project.json`，以及编辑器内置只读预览。`project.json` 导出保持配置纯净，不包含图片二进制、data URL 或运行时 URL；内置预览依赖当前 React 应用、`assetResolver` 和本地服务提供的 `/assets/docs-img/...` 图片资源。
+
+本变更要新增第三种交付形态：从预览页导出一个单独的 `interactive-map.html`。该 HTML 内嵌项目配置和图片 data URL，允许通过 CDN 加载 Leaflet JS/CSS，打开后提供和当前内置预览一致的只读核心交互。
+
+关键约束：
+
+- 导出入口在预览模式显示。
+- 导出的 HTML 不依赖 `docs/img`、`/assets/docs-img/...` 或本地开发服务器加载图片。
+- 导出的 HTML 允许依赖 Leaflet CDN，因此不是完全离线版本。
+- 当前编辑器内的 `project` 不能被导出过程污染；`project.json` 仍保存原始相对图片路径。
+- 导出失败不能改变 `dirty`、不能退出预览、不能清空预览历史。
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- 在预览页提供“导出 HTML”能力。
+- 生成 `interactive-map.html`，内嵌只读 Viewer runtime、当前项目配置和 base64 图片。
+- 为 HTML 导出生成 `exportedProject`，将 `scenes[*].image.url` 替换为 data URL。
+- 在导出 HTML 中提供顶部信息栏、Scene 列表、Leaflet 图片画布、透明热点、`scene` action 跳转和回退。
+- 复用完整业务校验，并增加图片 fetch / data URL 转换失败处理。
+- 导出过程中显示“生成 HTML...”，避免重复点击。
+
+**Non-Goals:**
+
+- 不实现 zip 导出。
+- 不实现完全离线 Leaflet 内嵌版本。
+- 不导出编辑器 React 应用。
+- 不支持导出 HTML 中的编辑能力。
+- 不在导出 HTML 中执行 `panel` 或 `url` action。
+- 不做图片压缩、瓦片化或按 Scene 选择导出。
+
+## Decisions
+
+### 1. 使用轻量 Viewer template，而不是导出完整 React 应用
+
+导出 HTML 只需要只读预览，不需要编辑、导入、保存、属性面板和 React 状态树。使用轻量 template 可以降低文件复杂度，也避免暴露编辑功能。
+
+替代方案是把 Vite 构建产物和当前 React 应用打进 HTML；这会带来更大体积和更多状态分支，也难以保证导出后只读边界。
+
+### 2. `exportedProject.scenes[*].image.url` 直接替换为 data URL
+
+导出时基于当前 `project` 深拷贝生成 `exportedProject`，逐个 Scene 读取运行时图片 Blob 并转为 data URL，然后把 `SceneImage.url` 替换为该 data URL。这样导出 Viewer 不需要额外的 `imageDataUrlMap` 解析层，仍可用 `scene.image.width/height` 和现有像素坐标模型渲染热点。
+
+编辑器当前项目不变，保存/导出 `project.json` 仍写 `docs/img/...` 相对路径，避免破坏既有数据契约。
+
+### 3. Leaflet JS/CSS 通过 CDN 加载
+
+本阶段目标是单 HTML 交付物，而不是完全离线包。允许 CDN 可减少生成逻辑复杂度和 HTML 文件大小。导出的 HTML 需要在无法加载 CDN 时显示可理解的失败状态。
+
+完全离线版本后续可通过内嵌 Leaflet JS/CSS 或 zip 导出实现。
+
+### 4. 导出失败不影响编辑器状态
+
+导出是一次派生操作，不是项目保存。图片 fetch、data URL 转换或 HTML 生成失败时，只展示错误，不修改 `project`、`dirty`、`mode` 或 `previewHistory`。导出成功也不应把 `dirty` 置为 false，因为 HTML 导出不是项目保存。
+
+### 5. 导出 HTML runtime 只执行 `scene` action
+
+现有产品路径已经收敛到图片间跳转。导出 Viewer 只消费 `scene` action；历史 `panel` / `url` action 忽略且不得导致页面崩溃。这样导出行为和当前预览产品边界一致。
+
+## Risks / Trade-offs
+
+- **CDN 不可访问** → 导出 HTML 无法初始化 Leaflet。Viewer 应显示加载失败提示；完全离线版本放入后续扩展。
+- **文件体积较大** → 当前图片约 14MB，base64 后预计 20MB 以上。MVP 接受该体积；生成期间通过“生成 HTML...”状态降低误操作。
+- **图片转换耗时** → 多张图片 fetch / Blob 转 data URL 可能让 UI 短暂等待。导出按钮需要禁用重复点击，错误需要可恢复。
+- **HTML 内嵌 JSON 安全** → 项目标题、Scene 名称和锚点标题来自项目数据。生成 HTML 时需要安全序列化 JSON，Viewer 渲染文本时使用 `textContent` 或等价转义，避免 `</script>` 或 HTML 注入破坏页面。
+- **Viewer 逻辑和内置预览重复** → 轻量 Viewer 会和 React 预览存在部分重复逻辑。MVP 接受重复以换取单文件导出简单性；后续可抽取共享纯函数。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:41:43Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: ac030e
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1400
+Output:
+## ADDED Requirements
+
+### Requirement: 导出单页 HTML 预览
+
+系统 SHALL 支持用户从预览页面导出一个单独的 `interactive-map.html` 文件，该文件内嵌当前项目配置和所有 Scene 图片的 data URL，并通过 CDN 加载 Leaflet 以呈现只读预览交互。
+
+#### Scenario: 预览页面显示 HTML 导出入口
+- **WHEN** 系统处于预览模式
+- **THEN** 顶部工具栏 SHALL 显示“导出 HTML”入口
+- **AND** 编辑模式下该入口 SHALL NOT 显示
+
+#### Scenario: 导出前执行完整校验
+- **WHEN** 用户点击“导出 HTML”
+- **THEN** 系统 SHALL 执行完整业务校验
+- **AND** 校验失败时系统 MUST NOT 下载 HTML 文件
+- **AND** 系统 SHALL 在当前校验或状态区域展示错误
+
+#### Scenario: 生成期间禁用重复点击
+- **WHEN** 系统正在生成 HTML
+- **THEN** “导出 HTML”按钮 SHALL 显示“生成 HTML...”
+- **AND** 用户 MUST NOT 能重复触发新的 HTML 导出
+
+#### Scenario: 生成 exportedProject
+- **WHEN** 完整校验通过并开始生成 HTML
+- **THEN** 系统 SHALL 基于当前项目深拷贝生成 `exportedProject`
+- **AND** 系统 SHALL 将 `exportedProject.scenes[*].image.url` 替换为对应图片的 `data:image/png;base64,...` URL
+- **AND** 系统 MUST NOT 将 data URL 回写到编辑器当前项目
+
+#### Scenario: 保持 project.json 数据契约
+- **WHEN** 用户保存或导出 `project.json`
+- **THEN** `project.json` SHALL 继续保存 `docs/img/...` 相对图片路径
+- **AND** `project.json` MUST NOT 因 HTML 导出能力而包含图片二进制或 data URL
+
+#### Scenario: 导出成功下载 HTML
+- **WHEN** HTML 生成成功
+- **THEN** 系统 SHALL 下载文件名为 `interactive-map.html` 的单页 HTML
+- **AND** 导出成功 MUST NOT 改变当前项目的 `dirty` 状态
+- **AND** 导出成功 MUST NOT 退出预览模式
+
+#### Scenario: 导出失败保持当前状态
+- **WHEN** 图片 fetch、Blob 转 data URL 或 HTML 生成失败
+- **THEN** 系统 MUST NOT 下载 HTML 文件
+- **AND** 系统 MUST NOT 修改当前项目数据
+- **AND** 系统 MUST NOT 改变 `dirty`
+- **AND** 系统 MUST NOT 退出预览模式
+- **AND** 系统 MUST NOT 清空预览历史
+- **AND** 系统 SHALL 展示失败原因
+
+### Requirement: 单页 HTML 只读 Viewer
+
+导出的 `interactive-map.html` SHALL 提供只读 Viewer，用于复现当前内置预览的核心交互，并且不得暴露编辑器能力。
+
+#### Scenario: HTML 打开后渲染预览框架
+- **WHEN** 用户在浏览器中打开 `interactive-map.html`
+- **THEN** HTML SHALL 显示顶部信息栏
+- **AND** 顶部信息栏 SHALL 展示项目标题、Scene 总数、当前 Scene 名称和回退按钮
+- **AND** HTML SHALL 显示左侧 Scene 图片列表
+- **AND** HTML SHALL 显示 Leaflet 图片画布
+
+#### Scenario: HTML 默认进入起始 Scene
+- **WHEN** HTML Viewer 初始化完成
+- **THEN** 系统 SHALL 默认显示 `startSceneId` 指向的 Scene
+- **AND** 系统 SHALL 对该 Scene 图片执行整图显示
+
+#### Scenario: HTML 使用 CDN 加载 Leaflet
+- **WHEN** HTML Viewer 初始化
+- **THEN** HTML SHALL 通过 CDN 加载 Leaflet JS/CSS
+- **AND** HTML SHALL 允许依赖网络访问 CDN
+- **AND** CDN 加载失败时 HTML SHALL 显示可理解的加载失败状态
+
+#### Scenario: HTML 不依赖本地图片资源
+- **WHEN** HTML Viewer 渲染 Scene 图片
+- **THEN** Leaflet `ImageOverlay` SHALL 使用 `SceneImage.url` 中的 data URL
+- **AND** HTML 运行时 MUST NOT 通过 `/assets/docs-img/...` 加载图片
+- **AND** HTML 运行时 MUST NOT 通过 `docs/img/...` 加载图片
+
+#### Scenario: HTML 支持 Scene 列表选择
+- **WHEN** 用户点击左侧 Scene 图片列表中的任一 Scene
+- **THEN** Viewer SHALL 切换到该 Scene
+- **AND** Viewer SHALL 记录切换前的 Scene、视图中心和缩放到回退历史
+
+#### Scenario: HTML 支持热点跳转
+- **WHEN** 用户点击带 `scene` action 的热点区域
+- **THEN** Viewer SHALL 切换到 `targetSceneId` 指向的 Scene
+- **AND** 如果 action 没有有效 `focusAnchorId`，Viewer SHALL 对目标 Scene 执行整图显示
+- **AND** Viewer SHALL 记录跳转前的 Scene、视图中心和缩放到回退历史
+
+#### Scenario: HTML 支持聚焦目标锚点
+- **WHEN** 用户点击的 `scene` action 包含有效 `focusAnchorId`
+- **THEN** Viewer SHALL 切换到目标 Scene
+- **AND** Viewer SHALL 聚焦到目标锚点的 `x/y` 和 `zoom`
+
+#### Scenario: HTML 支持回退
+- **WHEN** 回退历史非空且用户点击回退按钮
+- **THEN** Viewer SHALL 返回上一条历史中的 Scene
+- **AND** Viewer SHALL 恢复该历史记录中的视图中心和缩放
+
+#### Scenario: HTML 热点默认透明
+- **WHEN** Viewer 处于只读预览状态
+- **THEN** 热点区域 SHALL 默认全透明
+- **AND** 用户鼠标悬停热点区域时 SHALL 显示可点击状态和手型光标
+
+#### Scenario: HTML 不提供编辑能力
+-
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:42:22Z)**_
+
+我基于 `$openspec-explore` 看完了 `docs/research/Obsidian 插件化调研.md`、当前正式 spec，以及正在进行中的 `add-single-html-preview-export` change。结论：方向可行，sidecar 模型是 Obsidian MVP 更合适的主路径，但文档里还有几处需求边界需要收紧，尤其是“文件打开入口、保存策略、图片集合范围、导出遍历规则”。
+
+**当前状态**
+OpenSpec 当前有一个 active change：
+
+```text
+add-single-html-preview-export
+```
+
+它解决的是 Web MVP 内“预览导出单页 HTML”。Obsidian 插件化不应该直接改这个 change，建议作为新的 change 独立提出，例如：
+
+```text
+add-obsidian-sidecar-image-plugin
+```
+
+**核心判断**
+Obsidian MVP 最适合的模型是：
+
+```text
+Vault 图片文件
+   │
+   ├── home.png
+   └── home.imghotpod.json
+```
+
+而不是：
+
+```text
+project.imghotpod.json
+  -> scenes[]
+```
+
+因为 Obsidian 的用户心智是“文件即内容”。同名 sidecar 可以天然回答这个问题：
+
+```text
+这张图片有没有交互配置？
+= 是否存在同名 .imghotpod.json
+```
+
+**推荐闭环**
+```text
+打开图片
+  -> 查找同名 sidecar
+  -> 没有则以内存空配置打开
+  -> 进入自定义 ItemView
+  -> 编辑模式框选热点
+  -> 选择目标图片路径
+  -> 保存 sidecar
+  -> 预览模式点击跳转
+  -> 加载目标图片和目标 sidecar
+  -> 导出单页 HTML
+```
+
+这条链路是完整的。
+
+**需要补强的需求缺口**
+1. **sidecar 文件命名规则要更精确**
+
+当前文档写了 `home.imghotpod.json`，但需要明确从文件名推导规则：
+
+```text
+Demo/home.png
+-> Demo/home.imghotpod.json
+
+Demo/a.b.png
+-> Demo/a.b.imghotpod.json
+```
+
+同时要说明支持哪些图片扩展：
+
+```text
+.png
+.jpg
+.jpeg
+.webp
+.gif 是否支持需要决定
+```
+
+MVP 建议先支持静态图片：`png/jpg/jpeg/webp`，不支持 gif 动图语义。
+
+2. **从图片打开和从配置打开的优先级要明确**
+
+推荐规则：
+
+```text
+用户打开图片文件
+  -> 插件打开交互式图片 View
+  -> 自动查找 sidecar
+
+用户打开 sidecar 文件
+  -> 插件读取 imagePath
+  -> 再打开对应图片 View
+```
+
+但不要让 `.imghotpod.json` 默认变成普通 JSON 编辑器，否则用户体验会混乱。可以通过 `registerExtensions()` 绑定自定义 View。
+
+3. **首次保存 sidecar 的时机要明确**
+
+现在文档说“没有 sidecar 时以内存空配置打开”，这对。但需要补一句：
+
+```text
+只有用户点击保存，或创建/修改热点后点击保存，才创建 sidecar 文件。
+```
+
+否则一打开图片就生成 sidecar，会污染 Vault。
+
+4. **dirty 状态需要 Obsidian 版本定义**
+
+Web MVP 的 dirty 是项目级。Obsidian sidecar 里应该是图片级 dirty：
+
+```text
+currentImagePath
+currentSidecarPath
+dirty: boolean
+lastSavedAt
+```
+
+跳转到另一张图片时，如果当前 dirty，需要决定：
+
+- 阻止跳转并提示保存
+- 自动保存
+- 弹确认
+
+MVP 建议：阻止跳转并提示保存/放弃，避免意外丢配置。
+
+5. **图片列表范围需要产品化**
+
+当前文档说 MVP 可以来自当前目录，这合理，但要写成明确规则：
+
+```text
+候选图片 = 当前图片所在目录下支持的图片文件
+```
+
+暂不递归子目录。否则 Vault 大时扫描成本和 UI 都会变复杂。
+
+6. **跳转目标缺失要有状态**
+
+如果 `targetImagePath` 指向的图片不存在，预览时不能静默失败。应显示：
+
+```text
+目标图片不存在: Demo/detail.png
+```
+
+编辑模式里该热点也应标记为 invalid。
+
+7. **sidecar 内 imageWidth/imageHeight 是否可信要定义**
+
+建议：
+
+```text
+sidecar 保存 imageWidth/imageHeight 作为创建时快照；
+实际打开图片时重新读取图片尺寸；
+如果尺寸变化，提示用户并允许继续。
+```
+
+否则用户替换同名图片后，热点坐标可能偏移。
+
+8. **导出 HTML 的可达图遍历要防循环**
+
+sidecar 跳转天然可能形成环：
+
+```text
+home -> detail -> home
+```
+
+导出时必须用 visited set：
+
+```text
+visitedImagePaths: Set<string>
+```
+
+否则递归会死循环。
+
+9. **导出范围要明确**
+
+MVP 推荐：
+
+```text
+从当前图片开始，只导出可达图片。
+```
+
+不是导出当前目录所有图片。这样更符合“当前预览交互效果”的交付物，也避免 HTML 体积失控。
+
+10. **Obsidian 内插件 Leaflet 和导出 HTML Leaflet 策略不同，需要保留**
+
+这个文档已经写对了：
+
+```text
+插件内部：Leaflet 打包进插件
+导出 HTML：允许 CDN 加载 Leaflet
+```
+
+这和当前 `add-single-html-preview-export` 的设计兼容。
+
+**数据流建议**
+Obsidian 插件内：
+
+```text
+TFile image
+  -> app.vault.getResourcePath(file)
+  -> Leaflet ImageOverlay
+```
+
+保存配置：
+
+```text
+anchors[]
+  -> sidecar JSON
+  -> app.vault.create / modify
+```
+
+导出 HTML：
+
+```text
+sidecar graph
+  -> targetImagePath traversal
+  -> app.vault.readBinary(imageFile)
+  -> data URL
+  -> standalone HTML
+```
+
+Obsidian API 层面可行。官方 API 类型里有 `registerView()`、`registerExtensions()`、`Vault.getResourcePath()`、`Vault.readBinary()`、`Vault.read()`、`Vault.modify()` 等能力，足够支撑这个方案。参考：  
+https://docs.obsidian.md/  
+https://docs.obsidian.md/Plugins/Getting+started/Build+a+plugin  
+https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts
+
+**我建议收敛后的 MVP 定义**
+```text
+Obsidian 插件 MVP =
+  自定义 ItemView
+  + 图片同名 sidecar JSON
+  + 当前目录图片选择
+  + 编辑模式框选热点
+  + 预览模式图片跳转/回退
+  + 从当前图片开始导出可达图为单页 HTML
+```
+
+不做：
+
+```text
+中心化 project 文件
+递归扫描整个 Vault
+Markdown 嵌入
+移动端适配
+gif 动态语义
+自动修复重命名路径
+```
+
+这个已经足够形成一个新的 OpenSpec proposal。建议下一步把 research 转成正式 PRD：`docs/prd/Obsidian 插件化.md`，再用 `$openspec-propose` 生成独立 spec。
+
+---
+
+_**User (2026-05-08 15:43:17Z)**_
+
+把 research 转成正式 PRD：docs/prd/Obsidian 插件化.md
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 15:43:25Z)**_
+
+我会把 research 中已经收敛的 sidecar 方案转成正式 PRD，放到 `docs/prd/Obsidian 插件化.md`。内容会聚焦 MVP 需求边界，不再保留太多调研过程。
+
+_**Agent (gpt-5.5 2026-05-08 15:43:25Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' 'docs/prd/Leaflet 图片画布.md'`</summary>
+```
+Chunk ID: 0f9d6e
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 3192
+Output:
+下面是一版 **Leaflet-only MVP 需求文档 + 技术文档 v0.1**。我把之前未确定的问题都收敛成了推荐方案：**先不做 GSAP，不做复杂叙事动画，不做后台 CMS，先把产品做成一个基于 Node.js + TypeScript 的独立 Web 应用；demo 阶段基于 `docs/img` 目录下的本地原始图片做可编辑交互地图，并在编辑器内完成只读预览、显式 JSON 保存、导入导出验证。后续可以演进出本地文件服务器，统一管理和提供图片资源。**
+
+---
+
+# 一、MVP 产品需求文档 PRD
+
+## 1. 项目定位
+
+项目名称暂定为：**Interactive Image Map MVP**
+
+目标是做一个基于 Leaflet 的静态图片交互编辑器，并以 Node.js + TypeScript 独立 Web 应用的形式运行。demo 阶段让用户可以在 `docs/img` 目录下的本地原始图片上添加锚点、配置点击行为，并在编辑器中以只读预览验证展示效果。MVP 阶段以显式 `project.json` 配置和原始图片文件作为数据源，不把图片转成 data URL，也不把 localStorage 作为项目数据闭环。
+
+图片资源访问需要保留抽象层：`project.json` 保存稳定的相对资源路径和图片元信息，前端渲染时通过 `assetResolver` 或 Node 本地文件服务转换成浏览器可访问 URL。这样 demo 阶段可以继续使用 `docs/img`，后续切换到统一本地文件服务器时，不需要重写 Scene、Anchor、Action 或 Leaflet 渲染层。
+
+Leaflet 官方本身支持“非地理地图”场景，例如大扫描图、游戏地图等，并推荐使用 `L.CRS.Simple` 建立简单平面坐标系，再用 `L.ImageOverlay` 把图片放入指定 bounds 中；这正好匹配我们要做的“静态图片地图化”需求。([Leaflet][1])
+
+---
+
+## 2. MVP 核心目标
+
+### 必须实现
+
+1. 支持创建一个项目。
+2. 项目内使用 `docs/img` 目录下当前全部 **8 张图片**，每张图片作为一个独立 Scene。
+3. 应用作为独立 Web 应用运行，基础技术栈为 Node.js + TypeScript + React + Vite。
+4. 图片资源通过统一的资源解析层访问；demo 阶段来源为 `docs/img`，后续可替换为本地文件服务器。
+5. 每张图片可以：
+
+   * 缩放
+   * 拖拽
+   * 通过框选添加热点区域
+   * 拖动锚点 / 热点中心点
+   * 删除锚点
+   * 编辑锚点标题、描述、区域、样式、可见 zoom 和图片跳转目标
+6. 支持锚点点击后：
+
+   * 跳转到另一张图片 Scene
+   * 可选聚焦目标 Scene 内的某个锚点
+7. 支持导出：
+
+   * `project.json`
+8. 支持导入已有 `project.json` 继续编辑。
+9. 支持预览展示效果。
+10. 支持保存当前项目为显式 `project.json` 配置。
+
+---
+
+## 3. 暂不做的内容
+
+MVP 阶段不做：
+
+* GSAP 镜头编排
+* 自动播放讲解路径
+* AI 自动识别锚点
+* 后台 CMS
+* 多人协作
+* 权限系统
+* 复杂瓦片地图
+* 视频时间点跳转
+* 复杂知识图谱关系线
+* 实时保存到数据库
+
+原因是：当前最重要的是验证 **图片坐标系统、编辑器、锚点配置、多图切换、显式 JSON 保存、预览、导入导出** 这条主链路。
+
+---
+
+## 4. 用户角色
+
+| 角色  | 说明                          |
+| --- | --------------------------- |
+| 编辑者 | 使用 `docs/img` 本地原始图片、添加锚点、配置跳转、保存和导出项目 |
+| 观看者 | 在编辑器内置预览中浏览图片并点击锚点         |
+| 开发者 | 接入项目数据、扩展 action 类型、维护 Node 本地文件服务、后续接 CMS |
+
+---
+
+## 5. 核心使用流程
+
+### 编辑流程
+
+1. 用户进入编辑器。
+2. 创建新项目。
+3. 使用 `docs/img` 目录下的全部本地原始图片。
+4. 选择某张图片进入编辑。
+5. 切换到“锚点/热点”工具，在图片上左键拖拽框选热点区域。
+6. 拖动锚点调整位置。
+7. 在右侧面板编辑锚点信息。
+8. 配置锚点点击行为。
+9. 点击预览。
+10. 保存 `project.json` 配置或导出项目。
+
+### 展示流程
+
+1. 用户进入编辑器内置只读预览。
+2. 默认进入第一张图片。
+3. 用户拖拽 / 缩放图片。
+4. 用户点击锚点。
+5. 系统根据 `scene` action 切换到目标图片，或在配置了目标锚点时聚焦到该锚点。
+
+### 流程验证 MVP 用户历程补充
+
+这一版只验证“创建 - 编辑 - 预览 - 导出 - 导入恢复 - 只读展示”主链路，不解决正式 CMS、云端资产管理、权限、多人协作和生产级发布问题。因此所有补充都以**让流程可完成、可回退、可发现错误**为准。
+
+```text
+新建项目
+  ↓
+基于 docs/img 当前全部图片生成 Scene
+  ↓
+使用原始图片文件路径
+  ↓
+编辑锚点与 action
+  ↓
+保存 project.json 配置
+  ↓
+预览前校验
+  ↓
+只读预览
+  ↓
+导出 project.json
+  ↓
+导入 project.json
+  ↓
+恢复编辑状态并再次�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:43:25Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' 'docs/prd/单页 HTML 预览导出.md'`</summary>
+```
+Chunk ID: e12734
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1837
+Output:
+# 单页 HTML 预览导出需求文档
+
+## 1. 背景
+
+当前 Leaflet 图片画布 MVP 已支持基于 `docs/img` 的编辑器、热点框选、`scene` 图片跳转、内置只读预览、`project.json` 保存/导入/导出。
+
+下一步需要在当前预览能力基础上，提供一个可以脱离编辑器运行的交付物：用户在预览页点击导出后生成一个单独的 `.html` 文件，文件内包含预览运行所需的项目配置、图片数据、样式和脚本。接收方双击打开该 HTML，即可看到和当前内置预览一致的只读交互效果。
+
+本阶段导出的 HTML 需要内嵌项目和图片数据，但允许通过 CDN 加载 Leaflet JS/CSS。因此它是“单文件 HTML 交付物”，不依赖本地项目目录和开发服务器；但不是完全离线交付物。
+
+## 2. 目标
+
+实现“导出单页 HTML 预览”的能力：
+
+* 导出结果是一个独立 HTML 文件。
+* HTML 文件内嵌当前项目配置。
+* HTML 文件内嵌当前项目使用到的图片。
+* HTML 文件不依赖本地 `docs/img` 目录。
+* HTML 文件不依赖运行中的开发服务器。
+* HTML 文件允许通过 CDN 加载 Leaflet。
+* HTML 文件打开后呈现只读预览体验。
+
+## 3. 非目标
+
+本阶段不做：
+
+* 导出 zip 包。
+* 独立 CMS 发布。
+* 多文件静态站点发布。
+* 在线图片托管。
+* 编辑器功能导出。
+* Leaflet JS/CSS 离线内嵌。
+* `panel` action 展示。
+* `url` action 跳转。
+* GSAP 或复杂动画编排。
+* 自动压缩图片。
+* 图片瓦片化。
+
+## 4. 用户场景
+
+### 场景 1：编辑者导出可分享预览
+
+1. 编辑者在编辑器中完成热点配置。
+2. 编辑者点击“导出 HTML”。
+3. 系统执行完整校验。
+4. 校验通过后下载 `interactive-map.html`。
+5. 编辑者把该 HTML 发给他人。
+6. 对方双击打开 HTML，即可查看只读交互地图。
+
+### 场景 2：脱离开发环境演示
+
+1. 编辑者在本机导出单页 HTML。
+2. 把 HTML 拷贝到无开发环境的电脑。
+3. 电脑可访问 Leaflet CDN。
+4. 打开 HTML 后仍能显示所有图片。
+5. 点击热点可在图片之间跳转。
+
+## 5. 功能需求
+
+### FR-001 导出入口
+
+预览页面顶部工具栏新增“导出 HTML”按钮。
+
+按钮行为：
+
+* 点击后执行完整业务校验。
+* 校验失败时不下载文件，并在当前校验区域展示错误。
+* 生成过程中按钮显示“生成 HTML...”并禁用重复点击。
+* 校验通过后生成并下载单页 HTML。
+* 导出成功或失败都不应切换当前编辑器模式。
+
+### FR-002 导出文件命名
+
+默认下载文件名：
+
+```text
+interactive-map.html
+```
+
+后续可以扩展为使用项目标题生成文件名，但 MVP 固定文件名即可。
+
+### FR-003 图片内嵌
+
+导出时，系统需要把项目中每个 Scene 使用的图片转成 data URL，并写入 HTML。
+
+要求：
+
+* 图片以 `data:image/png;base64,...` 形式内嵌。
+* HTML 中不保留对 `/assets/docs-img/...` 的运行时依赖。
+* HTML 中不依赖 `docs/img` 相对路径加载图片。
+* 原始 `project.json` 保存逻辑不变，仍然不写图片二进制。
+
+### FR-004 项目配置内嵌
+
+导出 HTML 中需要内嵌当前项目配置。
+
+配置内容包括：
+
+* `schemaVersion`
+* `id`
+* `title`
+* `createdAt`
+* `updatedAt`
+* `startSceneId`
+* `scenes`
+* `anchors`
+* `region`
+* `style`
+* `scene action`
+
+导出 HTML 时，系统应生成一个只用于 HTML 的 `exportedProject`：
+
+* `exportedProject` 基于当前项目深拷贝生成。
+* `exportedProject.scenes[*].image.url` 替换为对应图片的 data URL。
+* `exportedProject` 不回写到编辑器状态。
+* 当前编辑器内的 `project` 和保存/导出的 `project.json` 仍然保留原始 `docs/img/...` 图片路径。
+* 导出失败时不改变 `dirty`，不修改当前项目，也不影响继续编辑或预览。
+
+### FR-005 只读预览交互
+
+导出的 HTML 打开后，需要支持当前内置预览的核心交互：
+
+* 默认进入 `startSceneId`。
+* 顶部展示项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+* 左侧展示 Scene 图片列表。
+* 点击左侧 Scene 可直接切换图片。
+* 中间使用 Leaflet 显示图片画布。
+* 支持拖拽图片。
+* 支持滚轮缩放。
+* 支持双击缩放。
+* 支持点击热点执行 `scene` 图片跳转。
+* 支持回退到上一次跳转或手动选择图片前的位置。
+* 支持热点默认透明，鼠标悬停时显示可点击状态。
+
+### FR-006 只读限制
+
+导出的 HTML 不提供任何编辑能力：
+
+* 不显示属性面板。
+* 不允许新增热点。
+* 不允许拖动锚点。
+* 不允许删除锚点。
+* 不允许保存。
+* 不允许导入。
+* 不允许导出。
+
+### FR-007 action 支持范围
+
+单页 HTML MVP 只执行 `scene` action。
+
+行为：
+
+* `scene.targetSceneId` 有效时，切换到目标 Scene。
+* `scene.focusAn
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:43:25Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,360p' 'docs/research/Obsidian 插件化调研.md'`</summary>
+```
+Chunk ID: f9eaba
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2444
+Output:
+# Obsidian 插件化调研
+
+## 背景
+
+当前项目已经完成 Leaflet 图片画布 MVP 的核心流程：基于图片生成 Scene、框选热点、设置图片间跳转、编辑模式、预览模式、回退逻辑、保存 `project.json`，以及导出单页 HTML 预览。
+
+下一步需要评估：如何将当前 Web MVP 转化为 Obsidian 插件，让用户可以在 Obsidian Vault 内完成同样的完整流程。
+
+参考资料：
+
+- Obsidian Developer Docs: https://docs.obsidian.md/
+- Build a plugin: https://docs.obsidian.md/Plugins/Getting%20started/Build%20a%20plugin
+- Vault API: https://docs.obsidian.md/Plugins/Vault
+- Sample Plugin: https://github.com/obsidianmd/obsidian-sample-plugin
+
+## 调研结论
+
+可以实现 Obsidian 插件化，但不建议把当前 Web App 原样搬进 Obsidian。
+
+更合理的方式是将当前逻辑拆成三层：
+
+- 共享业务层：复用项目数据模型、坐标转换、校验、action 执行、单页 HTML 导出生成逻辑。
+- Obsidian 适配层：替换图片发现、图片 URL 解析、项目文件保存、HTML 文件输出。
+- 插件宿主层：使用 Obsidian Plugin、Command、Custom View、Notice 和 Vault API 提供入口与文件能力。
+
+进一步调研后，Obsidian MVP 更推荐采用“图片文件 + 同名 sidecar 配置文件”的模型，而不是优先采用中心化 `project.imghotpod.json`。
+
+原因：
+
+- Obsidian 用户天然围绕文件组织内容。
+- 通过同名配置文件可以直接判断某张图片是否已有热点和跳转配置。
+- 图片可以独立存在，没有配置时也可以作为跳转目标。
+- 移动、复制、分享单张图片及其配置时，文件关系更直观。
+- 中心化项目文件可以作为后续增强能力，用于项目标题、全局排序、起始页和批量管理。
+
+## MVP 目标
+
+Obsidian 插件 MVP 需要支持完整流程验证：
+
+1. 用户在 Vault 中打开一张图片。
+2. 插件查找是否存在同名 sidecar 配置文件。
+3. 插件在 Obsidian 自定义 View 中打开图片画布。
+4. 用户在编辑模式下框选热点区域。
+5. 用户为热点选择目标图片。
+6. 用户保存当前图片的 sidecar 配置文件。
+7. 用户切换到预览模式验证跳转、回退和图片选择。
+8. 用户导出单页 HTML，导出的 HTML 内嵌所有可达图片的 data URL，可独立打开。
+
+## 推荐方案：图片同名 Sidecar 配置
+
+Obsidian MVP 推荐使用同名 sidecar 文件作为图片热点配置的主存储。
+
+示例：
+
+```text
+Demo/
+  home.png
+  home.imghotpod.json
+
+  detail.png
+  detail.imghotpod.json
+
+  checkout.png
+```
+
+含义：
+
+- `home.png` 是原始图片。
+- `home.imghotpod.json` 是 `home.png` 的热点和跳转配置。
+- `detail.png` 有自己的热点和跳转配置。
+- `checkout.png` 没有同名配置文件，表示它目前没有热点，但仍然可以作为跳转目标。
+
+这种模型下，“当前图片是否有对应跳转配置”的判断非常直接：
+
+```text
+imagePath = Demo/home.png
+sidecarPath = Demo/home.imghotpod.json
+```
+
+如果 sidecar 文件存在，插件读取并渲染热点；如果不存在，插件以空热点配置打开图片。
+
+### Sidecar 数据契约
+
+sidecar 文件建议使用独立于 Web MVP 中 `InteractiveMapProject` 的轻量结构：
+
+```json
+{
+  "schemaVersion": "imghotpod-image/v1",
+  "imagePath": "Demo/home.png",
+  "imageWidth": 1920,
+  "imageHeight": 1080,
+  "anchors": [
+    {
+      "id": "anchor-01",
+      "title": "进入详情页",
+      "description": "",
+      "x": 450,
+      "y": 265,
+      "zoom": 1,
+      "region": {
+        "x": 360,
+        "y": 220,
+        "width": 180,
+        "height": 90
+      },
+      "style": {
+        "color": "#2d5f9a",
+        "size": 16
+      },
+      "action": {
+        "type": "scene",
+        "targetImagePath": "Demo/detail.png",
+        "focusAnchorId": null
+      }
+    }
+  ]
+}
+```
+
+关键变化：
+
+- `imagePath` 保存当前图片的 Vault 相对路径。
+- `action.targetImagePath` 保存跳转目标图片的 Vault 相对路径。
+- 不使用 `targetSceneId` 作为 Obsidian MVP 的主跳转标识。
+- 不保存 Obsidian resource URL、blob URL、base64 或本机绝对路径。
+
+### 为什么不用 targetSceneId
+
+当前 Web MVP 中 `scene.id` 来源于中心化项目结构，适合 `project -> scenes -> anchors` 的数据模型。
+
+Obsidian 中用户面对的是文件系统。对于 sidecar 模型，图片路径比 scene id 更稳定、更可解释，也更容易跨文件跳转：
+
+```text
+targetImagePath = Demo/detail.png
+```
+
+如果后续引入中心化项目集合，可以在项目层生成临时 scene id，但 sidecar 文件里仍建议保留图片路径作为真实引用。
+
+## Sidecar 模型下的用户流程
+
+### 从图片打开
+
+用户在 Obsidian 文件列表中选中或打开图片，例如：
+
+```text
+Demo/home.png
+```
+
+插件提供命令：
+
+```text
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:43:29Z)**_
+
+我已经看了现有 PRD 的写法和 research 内容。接下来会创建正式 PRD，主线采用 sidecar 文件模型，并把 `$openspec-explore` 中识别出的命名规则、dirty 状态、导出遍历、防循环、缺失目标等缺口写进去。
+
+_**Agent (gpt-5.5 2026-05-08 15:44:52Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `docs/prd/Obsidian 插件化.md`**
+
+```diff
++# Obsidian 插件化需求文档
++
++## 1. 背景
++
++当前 Leaflet 图片画布 MVP 已经支持基于本地图片的热点框选、图片间跳转、编辑模式、只读预览、回退逻辑、显式 JSON 保存，以及单页 HTML 预览导出。
++
++下一阶段需要将这套能力迁移为 Obsidian 插件，让用户可以在 Obsidian Vault 内围绕图片文件完成交互热点配置、预览跳转和单页 HTML 导出。
++
++Obsidian 版本不应直接照搬当前 Web App 的中心化 `project.json` 模型。Obsidian 用户天然以文件为核心管理内容，因此 MVP 优先采用“图片文件 + 同名 sidecar 配置文件”的模型。
++
++## 2. 产品目标
++
++Obsidian 插件 MVP 需要跑通以下完整流程：
++
++1. 用户在 Vault 中选择或打开一张图片。
++2. 插件根据图片路径查找同名 sidecar 配置文件。
++3. 如果 sidecar 存在，读取已有热点配置。
++4. 如果 sidecar 不存在，以空配置打开，不立即创建文件。
++5. 插件在 Obsidian 自定义 View 中显示 Leaflet 图片画布。
++6. 用户在编辑模式下框选热点区域。
++7. 用户为热点选择目标图片。
++8. 用户保存当前图片的 sidecar 配置。
++9. 用户切换到预览模式验证图片跳转、回退和图片选择。
++10. 用户从当前图片开始导出单页 HTML，HTML 内嵌所有可达图片并可独立打开。
++
++## 3. 非目标
++
++MVP 不做：
++
++- 中心化 `project.imghotpod.json` 项目集合。
++- 递归扫描整个 Vault。
++- Markdown 阅读模式嵌入渲染。
++- Obsidian 移动端完整适配。
++- 发布到 Obsidian 社区插件市场。
++- 多人协同和冲突合并。
++- 图片重命名或移动后的自动修复。
++- 图片裁剪、压缩、重采样或瓦片化。
++- `panel` action 展示。
++- `url` action 跳转。
++- GIF 动图语义。
++- 完全离线 Leaflet 内嵌导出。
++
++中心化项目文件可以作为后续增强能力，用于项目标题、起始图片、全局排序和批量管理，但不作为 Obsidian MVP 的主路径。
++
++## 4. 核心概念
++
++### 4.1 图片文件
++
++插件支持的静态图片扩展：
++
++```text
++.png
++.jpg
++.jpeg
++.webp
++```
++
++MVP 不支持 `.gif` 动图语义。后续如果需要支持 GIF，应先明确热点坐标是否绑定首帧、播放状态或时间点。
++
++### 4.2 Sidecar 配置文件
++
++每张图片可以有一个同名 sidecar 配置文件。
++
++命名规则：
++
++```text
++Demo/home.png
++-> Demo/home.imghotpod.json
++
++Demo/a.b.png
++-> Demo/a.b.imghotpod.json
++```
++
++判断当前图片是否有热点配置：
++
++```text
++sidecarPath = 去掉图片扩展名 + ".imghotpod.json"
++```
++
++如果 sidecar 文件存在，插件读取并渲染热点。
++
++如果 sidecar 文件不存在，插件以内存中的空配置打开图片。只有用户点击保存时，才创建 sidecar 文件。
++
++### 4.3 跳转目标
++
++Obsidian MVP 中，热点跳转目标使用 Vault 相对图片路径：
++
++```text
++targetImagePath = "Demo/detail.png"
++```
++
++不使用当前 Web MVP 的 `targetSceneId` 作为主引用。原因是 Obsidian 中真实稳定的对象是文件路径，而不是中心化项目里的 Scene id。
++
++## 5. 用户角色
++
++| 角色 | 说明 |
++| --- | --- |
++| Obsidian 编辑者 | 在 Vault 中打开图片、创建热点、配置跳转、保存 sidecar、导出 HTML |
++| Obsidian 观看者 | 在插件预览模式中点击热点、切换图片、回退 |
++| HTML 接收者 | 脱离 Obsidian 打开导出的单页 HTML 只读查看交互效果 |
++| 开发者 | 维护插件、适配 Obsidian API、复用现有 Leaflet 与导出逻辑 |
++
++## 6. 用户流程
++
++### 6.1 从图片打开交互式 View
++
++1. 用户在 Obsidian 文件列表中选中或打开图片。
++2. 用户执行命令：
++
++```text
++Open as interactive image
++```
++
++3. 插件确认当前文件是支持的图片类型。
++4. 插件计算 sidecar 路径。
++5. 插件读取 sidecar；如果不存在，则创建内存空配置。
++6. 插件打开自定义 `ItemView`。
++7. View 使用 Leaflet 渲染当前图片。
++
++### 6.2 从 sidecar 打开
++
++插件可以注册 `.imghotpod.json` 扩展对应的自定义 View。
++
++用户打开 sidecar 文件时：
++
++1. 插件读取 sidecar JSON。
++2. 插件读取 `imagePath`。
++3. 插件查找对应图片文件。
++4. 如果图片存在，打开交互式图片 View。
++5. 如果图片不存在，显示资源缺失错误。
++
++### 6.3 编辑模式
++
++编辑模式运行在插件自己的 `ItemView` 中，不改造 Obsidian 默认图片预览器。
++
++编辑能力：
++
++- 使用 Leaflet 显示当前图片。
++- 支持拖拽和平移图片。
++- 支持滚轮缩放和双击缩放。
++- 默认工具为 `select`。
++- `select` 模式下点击空白区域不新增热点。
++- `anchor` 模式下必须通过左键框选矩形区域创建热点。
++- 单击图片空白区域不能创建点锚点。
++- 热点保存 `region.x/y/width/height`。
++- `anchor.x/y` 保存为热点区域中心点。
++- 右侧属性面板支持编辑热点标题、描述、区域、聚焦 zoom、样式和目标图片。
++- 新增热点默认 action 为 `scene`。
++- action 目标通过图片选择器选择。
++- 保存时写入当前图片的 sidecar 文件。
++
++### 6.4 目标图片选择
++
++MVP 中，目标图片候选范围为当前图片所在目录下的静态图片文件。
++
++示例：
++
++```text
++Demo/
++  home.png
++  detail.png
++  checkout.webp
++  readme.md
++```
++
++目标选择列表应包含：
++
++```text
++home.png
++detail.png
++checkout.webp
++```
++
++不递归子目录，不扫描整个 Vault。
++
++### 6.5 保存
++
++保存是图片级操作，不是项目级操作。
++
++保存行为：
++
++- 用户点击保存后，插件创建或更新当前图片的 sidecar 文件。
++- 保存不要求完整跳转校验通过。
++- 保存成功后将当前图片 dirty 状态设置为 false。
++- 保存成功后记录最近保存时间。
++- 保存失败时显示错误，不清空当前编辑状态。
++
++如果用户打开图片后没有做任何修改，不应自动创建 sidecar 文件。
++
++### 6.6 Dirty 状态
++
++Obsidian MVP 使用图片级 dirty 状态：
++
++```json
++{
++  "currentImagePath": "Demo/home.png",
++  "currentSidecarPath": "Demo/home.imghotpod.json",
++  "dirty": true
++}
++```
++
++当用户创建、移动、删除或修改热点属性时，当前图片 dirty 变为 true。
++
++当 dirty 为 true 且用户尝试跳转到其他图片、从图片列表切换图片或关闭 View 时，MVP 应提示用户先保存或放弃修改。为降低实现复杂度，首版可以阻止跳转并提示保存。
++
++## 7. 预览模式
++
++预览模式与编辑模式共用同一个 Obsidian `ItemView`，但切换为只读状态。
++
++预览能力：
++
++- 不允许新增热点。
++- 不允许拖动热点。
++- 不允许删除热点。
++- 不显示编辑表单或禁用编辑表单。
++- 热点默认全透明。
++- 鼠标悬停热点时显示可点击状态和手型光标。
++- 点击热点执行 `scene` action。
++- 支持图片列表选择。
++- 支持回退。
++
++### 7.1 图片跳转
++
++点击热点时：
++
++1. 插件读取 `action.targetImagePath`。
++2. 插件确认目标图片存在。
++3. 插件记录当前图片路径、视图中心和缩放到回退历史。
++4. 插件加载目标图片。
++5. 插件查找目标图片 sidecar。
++6. 如果目标 sidecar 存在，渲染目标热点。
++7. 如果目标 sidecar 不存在，显示目标图片且热点为空。
++
++如果 `targetImagePath` 指向的图片不存在，预览不应静默失败，应显示错误：
++
++```text
++目标图片不存在: Demo/detail.png
++```
++
++### 7.2 回退
++
++回退历史结构：
++
++```json
++{
++  "imagePath": "Demo/home.png",
++  "view": {
++    "x": 960,
++    "y": 540,
++    "zoom": 0
++  }
++}
++```
++
++用户点击回退按钮时：
++
++- 恢复上一张图片。
++- 恢复上一视图中心和缩放。
++- 不修改任何 sidecar 文件。
++
++### 7.3 图片列表选择
++
++预览模式需要显示当前目录的图片列表。
++
++用户点击图片列表中的图片时：
++
++- 如果当前图片 dirty 为 true，提示用户先保存或放弃。
++- 如果允许切换，记录当前图片路径和视图到回退历史。
++- 加载目标图片和对应 sidecar。
++
++## 8. 数据结构
++
++### 8.1 Sidecar JSON
++
++sidecar JSON 示例：
++
++```json
++{
++  "schemaVersion": "imghotpod-image/v1",
++  "imagePath": "Demo/home.png",
++  "imageWidth": 1920,
++  "imageHeight": 1080,
++  "anchors": [
++    {
++      "id": "anchor-01",
++      "title": "进入详情页",
++      "description": "",
++      "x": 450,
++      "y": 265,
++      "zoom": 1,
++      "region": {
++        "x": 360,
++        "y": 220,
++        "width": 180,
++        "height": 90
++      },
++      "style": {
++        "color": "#2d5f9a",
++        "size": 16
++      },
++      "action": {
++        "type": "scene",
++        "targetImagePath": "Demo/detail.png",
++        "focusAnchorId": null
++      }
++    }
++  ]
++}
++```
++
++约束：
++
++- `schemaVersion` 固定为 `imghotpod-image/v1`。
++- `imagePath` 保存 Vault 相对图片路径。
++- `imageWidth/imageHeight` 保存创建或最近保存时的图片尺寸快照。
++- `anchors[*].x/y` 使用图片像素坐标。
++- `anchors[*].region` 使用图片像素坐标。
++- `action.type` MVP 只支持 `scene`。
++- `targetImagePath` 保存 Vault 相对图片路径。
++
++sidecar JSON 不保存：
++
++- base64 图片。
++- Obsidian resource URL。
++- blob URL。
++- 本机绝对路径。
++- HTTP 本地服务地址。
++
++### 8.2 图片尺寸变化
++
++插件打开图片时应读取实际图片宽高。
++
++如果实际图片尺寸与 sidecar 中保存的 `imageWidth/imageHeight` 不一致：
++
++- 插件显示尺寸变化提示。
++- 插件允许用户继续查看。
++- 现有热点坐标先按原像素坐标展示。
++- MVP 不自动缩放或迁移热点坐标。
++
++## 9. 校验规则
++
++### 9.1 保存校验
++
++保存 sidecar 时需要基础校验：
++
++- JSON 可序列化。
++- `imagePath` 指向当前图片。
++- 图片路径为 Vault 相对路径。
++- 锚点坐标在图片范围内。
++- 热点区域在图片范围内。
++- zoom 在允许范围内。
++
++保存不强制要求目标图片存在，允许用户保存未完成草稿。
++
++### 9.2 预览校验
++
++进入预览和执行跳转时需要业务校验：
++
++- 当前图片存在。
++- sidecar schemaVersion 支持。
++- 当前图片尺寸可读取。
++- 热点区域有效。
++- `scene` action 的 `targetImagePath` 非空。
++- 跳转时目标图片存在。
++- `focusAnchorId` 如果存在，应能在目标图片 sidecar 中找到。
++
++### 9.3 导出校验
++
++导出单页 HTML 前需要完整校验：
++
++- 当前图片存在。
++- 从当前图片开始的所有可达目标图片都存在。
++- 所有可达 sidecar 都可解析。
++- 所有可达热点区域在对应图片范围内。
++- 所有可达 `targetImagePath` 都有效。
++- 图片二进制可读取。
++- 图片可转换为 data URL。
++
++## 10. 单页 HTML 导出
++
++### 10.1 导出入口
++
++预览模式显示“导出 HTML”按钮。
++
++导出时：
++
++- 按钮显示“生成 HTML...”。
++- 禁止重复点击。
++- 导出失败时显示具体错误。
++- 导出失败不修改 sidecar。
++- 导出失败不改变 dirty。
++- 导出失败不清空预览历史。
++
++### 10.2 导出范围
++
++MVP 从当前图片开始，只导出可达图片。
++
++可达图片定义：
++
++```text
++当前图片
++  -> 当前 sidecar 的 scene action targetImagePath
++  -> 目标图片 sidecar 的 scene action targetImagePath
++  -> ...
++```
++
++不导出当前目录中的所有图片。
++
++导出遍历必须处理循环引用。
++
++示例：
++
++```text
++home.png -> detail.png -> home.png
++```
++
++实现上需要维护：
++
++```text
++visitedImagePaths
++```
++
++已经访问过的图片不重复处理。
++
++### 10.3 导出数据
++
++导出时生成只用于 HTML 的图结构：
++
++```json
++{
++  "schemaVersion": "imghotpod-html/v1",
++  "startImagePath": "Demo/home.png",
++  "images": [
++    {
++      "path": "Demo/home.png",
++      "name": "home.png",
++      "width": 1920,
++      "height": 1080,
++      "dataUrl": "data:image/png;base64,...",
++      "anchors": []
++    }
++  ]
++}
++```
++
++导出数据不回写 sidecar 文件。
++
++### 10.4 HTML Viewer
++
++导出的 HTML：
++
++- 文件名默认为 `interactive-map.html`。
++- 内嵌导出图结构。
++- 内嵌所有可达图片的 data URL。
++- 允许通过 CDN 加载 Leaflet。
++- 不依赖 Obsidian。
++- 不依赖 Vault。
++- 不依赖本地开发服务器。
++- 支持图片列表。
++- 支持透明热点。
++- 支持热点跳转。
++- 支持回退。
++- 不提供编辑、保存、导入或再次导出能力。
++
++## 11. Obsidian 技术适配要求
++
++### 11.1 插件入口
++
++插件需要提供：
++
++- 自定义 `ItemView`。
++- 打开交互式图片的命令。
++- 可选 ribbon icon。
++- 可选 `.imghotpod.json` 自定义扩展 View。
++- 插件设置页。
++
++### 11.2 文件 API
++
++插件应通过 Obsidian Vault API 访问文件：
++
++- 使用 Vault 相对路径定位图片和 sidecar。
++- 使用 `getResourcePath` 或等价 API 获取图片运行时 URL。
++- 使用文本读写 API 读取和保存 sidecar JSON。
++- 使用二进制读取 API 读取图片并导出 data URL。
++
++插件不应在 sidecar 中保存运行时 URL。
++
++### 11.3 Leaflet 策略
++
++Obsidian 插件内部编辑器应将 Leaflet 作为插件依赖打包。
++
++导出的单页 HTML 允许通过 CDN 加载 Leaflet。
++
++## 12. 页面结构
++
++Obsidian 自定义 View 建议布局：
++
++```text
++┌──────────────────────────────────────────────────────────────┐
++│ Toolbar: 图片名 | 编辑/预览 | 保存 | 回退 | 导出 HTML          │
++├───────────────┬──────────────────────────────┬───────────────┤
++│ 图片列表       │ Leaflet 图片画布              │ 属性/校验面板   │
++│ 当前目录图片   │ 热点区域 / 透明热点            │ 热点配置        │
++│ 可收起         │                              │ 保存状态        │
++└───────────────┴──────────────────────────────┴───────────────┘
++```
++
++预览模式下：
++
++- 右侧属性面板隐藏或只显示只读状态。
++- 图片列表仍可用。
++- 导出 HTML 按钮可用。
++- 回退按钮可用。
++
++## 13. 异常状态
++
++| 场景 | MVP 行为 |
++| --- | --- |
++| 当前文件不是支持图片 | 提示不支持该文件类型 |
++| sidecar JSON 解析失败 | 显示配置文件格式错误，不覆盖原文件 |
++| sidecar schemaVersion 不支持 | 拒绝加载并提示版本不兼容 |
++| sidecar imagePath 与当前图片不一致 | 显示配置和图片不匹配 |
++| 当前图片缺失 | 显示资源缺失错误 |
++| 目标图片缺失 | 预览跳转失败并显示目标路径 |
++| 图片宽高读取失败 | 显示图片加载失败 |
++| 热点区域越界 | 保存提示或预览/导出校验失败 |
++| dirty 状态下切换图片 | 提示先保存或放弃修改 |
++| 导出过程中图片读取失败 | 终止导出并显示失败原因 |
++| 导出循环引用 | 使用 visited 集合去重，不报错 |
++
++## 14. 验收标准
++
++MVP 完成后应满足：
++
++1. 用户可以从 Obsidian 图片文件打开交互式 View。
++2. 没有 sidecar 的图片可以正常打开为空热点状态。
++3. 用户创建热点后点击保存，会生成同名 `.imghotpod.json`。
++4. 重新打开图片时能恢复热点配置。
++5. 用户可以为热点选择当前目录中的目标图片。
++6. 预览模式下点击热点可以跳转到目标图片。
++7. 目标图片没有 sidecar 时也能显示图片，只是没有热点。
++8. 回退按钮可以返回上一张图片和上一视图。
++9. dirty 状态下切换图片会提示用户处理未保存修改。
++10. 目标图片缺失时，预览和导出能显示明确错误。
++11. 导出 HTML 从当前图片开始收集可达图片，并能处理循环引用。
++12. 导出的 HTML 不依赖 Obsidian 或 Vault，可以在浏览器中打开并完成图片跳转和回退。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:44:58Z)**_
+
+PRD 已经创建。我会快速检查文件内容和 git 状态，确认路径、标题和关键章节都正确。
+
+_**Agent (gpt-5.5 2026-05-08 15:44:58Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' 'docs/prd/Obsidian 插件化.md'`</summary>
+```
+Chunk ID: c4da22
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1918
+Output:
+# Obsidian 插件化需求文档
+
+## 1. 背景
+
+当前 Leaflet 图片画布 MVP 已经支持基于本地图片的热点框选、图片间跳转、编辑模式、只读预览、回退逻辑、显式 JSON 保存，以及单页 HTML 预览导出。
+
+下一阶段需要将这套能力迁移为 Obsidian 插件，让用户可以在 Obsidian Vault 内围绕图片文件完成交互热点配置、预览跳转和单页 HTML 导出。
+
+Obsidian 版本不应直接照搬当前 Web App 的中心化 `project.json` 模型。Obsidian 用户天然以文件为核心管理内容，因此 MVP 优先采用“图片文件 + 同名 sidecar 配置文件”的模型。
+
+## 2. 产品目标
+
+Obsidian 插件 MVP 需要跑通以下完整流程：
+
+1. 用户在 Vault 中选择或打开一张图片。
+2. 插件根据图片路径查找同名 sidecar 配置文件。
+3. 如果 sidecar 存在，读取已有热点配置。
+4. 如果 sidecar 不存在，以空配置打开，不立即创建文件。
+5. 插件在 Obsidian 自定义 View 中显示 Leaflet 图片画布。
+6. 用户在编辑模式下框选热点区域。
+7. 用户为热点选择目标图片。
+8. 用户保存当前图片的 sidecar 配置。
+9. 用户切换到预览模式验证图片跳转、回退和图片选择。
+10. 用户从当前图片开始导出单页 HTML，HTML 内嵌所有可达图片并可独立打开。
+
+## 3. 非目标
+
+MVP 不做：
+
+- 中心化 `project.imghotpod.json` 项目集合。
+- 递归扫描整个 Vault。
+- Markdown 阅读模式嵌入渲染。
+- Obsidian 移动端完整适配。
+- 发布到 Obsidian 社区插件市场。
+- 多人协同和冲突合并。
+- 图片重命名或移动后的自动修复。
+- 图片裁剪、压缩、重采样或瓦片化。
+- `panel` action 展示。
+- `url` action 跳转。
+- GIF 动图语义。
+- 完全离线 Leaflet 内嵌导出。
+
+中心化项目文件可以作为后续增强能力，用于项目标题、起始图片、全局排序和批量管理，但不作为 Obsidian MVP 的主路径。
+
+## 4. 核心概念
+
+### 4.1 图片文件
+
+插件支持的静态图片扩展：
+
+```text
+.png
+.jpg
+.jpeg
+.webp
+```
+
+MVP 不支持 `.gif` 动图语义。后续如果需要支持 GIF，应先明确热点坐标是否绑定首帧、播放状态或时间点。
+
+### 4.2 Sidecar 配置文件
+
+每张图片可以有一个同名 sidecar 配置文件。
+
+命名规则：
+
+```text
+Demo/home.png
+-> Demo/home.imghotpod.json
+
+Demo/a.b.png
+-> Demo/a.b.imghotpod.json
+```
+
+判断当前图片是否有热点配置：
+
+```text
+sidecarPath = 去掉图片扩展名 + ".imghotpod.json"
+```
+
+如果 sidecar 文件存在，插件读取并渲染热点。
+
+如果 sidecar 文件不存在，插件以内存中的空配置打开图片。只有用户点击保存时，才创建 sidecar 文件。
+
+### 4.3 跳转目标
+
+Obsidian MVP 中，热点跳转目标使用 Vault 相对图片路径：
+
+```text
+targetImagePath = "Demo/detail.png"
+```
+
+不使用当前 Web MVP 的 `targetSceneId` 作为主引用。原因是 Obsidian 中真实稳定的对象是文件路径，而不是中心化项目里的 Scene id。
+
+## 5. 用户角色
+
+| 角色 | 说明 |
+| --- | --- |
+| Obsidian 编辑者 | 在 Vault 中打开图片、创建热点、配置跳转、保存 sidecar、导出 HTML |
+| Obsidian 观看者 | 在插件预览模式中点击热点、切换图片、回退 |
+| HTML 接收者 | 脱离 Obsidian 打开导出的单页 HTML 只读查看交互效果 |
+| 开发者 | 维护插件、适配 Obsidian API、复用现有 Leaflet 与导出逻辑 |
+
+## 6. 用户流程
+
+### 6.1 从图片打开交互式 View
+
+1. 用户在 Obsidian 文件列表中选中或打开图片。
+2. 用户执行命令：
+
+```text
+Open as interactive image
+```
+
+3. 插件确认当前文件是支持的图片类型。
+4. 插件计算 sidecar 路径。
+5. 插件读取 sidecar；如果不存在，则创建内存空配置。
+6. 插件打开自定义 `ItemView`。
+7. View 使用 Leaflet 渲染当前图片。
+
+### 6.2 从 sidecar 打开
+
+插件可以注册 `.imghotpod.json` 扩展对应的自定义 View。
+
+用户打开 sidecar 文件时：
+
+1. 插件读取 sidecar JSON。
+2. 插件读取 `imagePath`。
+3. 插件查找对应图片文件。
+4. 如果图片存在，打开交互式图片 View。
+5. 如果图片不存在，显示资源缺失错误。
+
+### 6.3 编辑模式
+
+编辑模式运行在插件自己的 `ItemView` 中，不改造 Obsidian 默认图片预览器。
+
+编辑能力：
+
+- 使用 Leaflet 显示当前图片。
+- 支持拖拽和平移图片。
+- 支持滚轮缩放和双击缩放。
+- 默认工具为 `select`。
+- `select` 模式下点击空白区域不新增热点。
+- `anchor` 模式下必须通过左键框选矩形区域创建热点。
+- 单击图片空白区域不能创建点锚点。
+- 热点保存 `region.x/y/width/height`。
+- `anchor.x/y` 保存为热点区域中心点。
+- 右侧属性面板支持编辑热点标题、�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:44:58Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '260,620p' 'docs/prd/Obsidian 插件化.md'`</summary>
+```
+Chunk ID: 4580bf
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2051
+Output:
+
+### 7.3 图片列表选择
+
+预览模式需要显示当前目录的图片列表。
+
+用户点击图片列表中的图片时：
+
+- 如果当前图片 dirty 为 true，提示用户先保存或放弃。
+- 如果允许切换，记录当前图片路径和视图到回退历史。
+- 加载目标图片和对应 sidecar。
+
+## 8. 数据结构
+
+### 8.1 Sidecar JSON
+
+sidecar JSON 示例：
+
+```json
+{
+  "schemaVersion": "imghotpod-image/v1",
+  "imagePath": "Demo/home.png",
+  "imageWidth": 1920,
+  "imageHeight": 1080,
+  "anchors": [
+    {
+      "id": "anchor-01",
+      "title": "进入详情页",
+      "description": "",
+      "x": 450,
+      "y": 265,
+      "zoom": 1,
+      "region": {
+        "x": 360,
+        "y": 220,
+        "width": 180,
+        "height": 90
+      },
+      "style": {
+        "color": "#2d5f9a",
+        "size": 16
+      },
+      "action": {
+        "type": "scene",
+        "targetImagePath": "Demo/detail.png",
+        "focusAnchorId": null
+      }
+    }
+  ]
+}
+```
+
+约束：
+
+- `schemaVersion` 固定为 `imghotpod-image/v1`。
+- `imagePath` 保存 Vault 相对图片路径。
+- `imageWidth/imageHeight` 保存创建或最近保存时的图片尺寸快照。
+- `anchors[*].x/y` 使用图片像素坐标。
+- `anchors[*].region` 使用图片像素坐标。
+- `action.type` MVP 只支持 `scene`。
+- `targetImagePath` 保存 Vault 相对图片路径。
+
+sidecar JSON 不保存：
+
+- base64 图片。
+- Obsidian resource URL。
+- blob URL。
+- 本机绝对路径。
+- HTTP 本地服务地址。
+
+### 8.2 图片尺寸变化
+
+插件打开图片时应读取实际图片宽高。
+
+如果实际图片尺寸与 sidecar 中保存的 `imageWidth/imageHeight` 不一致：
+
+- 插件显示尺寸变化提示。
+- 插件允许用户继续查看。
+- 现有热点坐标先按原像素坐标展示。
+- MVP 不自动缩放或迁移热点坐标。
+
+## 9. 校验规则
+
+### 9.1 保存校验
+
+保存 sidecar 时需要基础校验：
+
+- JSON 可序列化。
+- `imagePath` 指向当前图片。
+- 图片路径为 Vault 相对路径。
+- 锚点坐标在图片范围内。
+- 热点区域在图片范围内。
+- zoom 在允许范围内。
+
+保存不强制要求目标图片存在，允许用户保存未完成草稿。
+
+### 9.2 预览校验
+
+进入预览和执行跳转时需要业务校验：
+
+- 当前图片存在。
+- sidecar schemaVersion 支持。
+- 当前图片尺寸可读取。
+- 热点区域有效。
+- `scene` action 的 `targetImagePath` 非空。
+- 跳转时目标图片存在。
+- `focusAnchorId` 如果存在，应能在目标图片 sidecar 中找到。
+
+### 9.3 导出校验
+
+导出单页 HTML 前需要完整校验：
+
+- 当前图片存在。
+- 从当前图片开始的所有可达目标图片都存在。
+- 所有可达 sidecar 都可解析。
+- 所有可达热点区域在对应图片范围内。
+- 所有可达 `targetImagePath` 都有效。
+- 图片二进制可读取。
+- 图片可转换为 data URL。
+
+## 10. 单页 HTML 导出
+
+### 10.1 导出入口
+
+预览模式显示“导出 HTML”按钮。
+
+导出时：
+
+- 按钮显示“生成 HTML...”。
+- 禁止重复点击。
+- 导出失败时显示具体错误。
+- 导出失败不修改 sidecar。
+- 导出失败不改变 dirty。
+- 导出失败不清空预览历史。
+
+### 10.2 导出范围
+
+MVP 从当前图片开始，只导出可达图片。
+
+可达图片定义：
+
+```text
+当前图片
+  -> 当前 sidecar 的 scene action targetImagePath
+  -> 目标图片 sidecar 的 scene action targetImagePath
+  -> ...
+```
+
+不导出当前目录中的所有图片。
+
+导出遍历必须处理循环引用。
+
+示例：
+
+```text
+home.png -> detail.png -> home.png
+```
+
+实现上需要维护：
+
+```text
+visitedImagePaths
+```
+
+已经访问过的图片不重复处理。
+
+### 10.3 导出数据
+
+导出时生成只用于 HTML 的图结构：
+
+```json
+{
+  "schemaVersion": "imghotpod-html/v1",
+  "startImagePath": "Demo/home.png",
+  "images": [
+    {
+      "path": "Demo/home.png",
+      "name": "home.png",
+      "width": 1920,
+      "height": 1080,
+      "dataUrl": "data:image/png;base64,...",
+      "anchors": []
+    }
+  ]
+}
+```
+
+导出数据不回写 sidecar 文件。
+
+### 10.4 HTML Viewer
+
+导出的 HTML：
+
+- 文件名默认为 `interactive-map.html`。
+- 内嵌导出图结构。
+- 内嵌所有可达图片的 data URL。
+- 允许通过 CDN 加载 Leaflet。
+- 不依赖 Obsidian。
+- 不依赖 Vault。
+- 不依赖本地开发服务器。
+- 支持图片列表。
+- 支持透明热点。
+- 支持热点跳转。
+- 支持回退。
+- 不提供编辑、保存、导入或再次导出能力。
+
+## 11. Obsidian 技术适配要求
+
+### 11.1 插件入口
+
+插件需要提供：
+
+- 自定义 `ItemView`。
+- 打开交互式图片的命令。
+- 可选 ribbon icon。
+- 可选 `.imghotpod.json` 自定义扩展 View。
+- 插件设置页。
+
+### 11.2 文件 API
+
+插件应通过 Obsidian Vault API 访问文件：
+
+- 使用 Vault �
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:44:58Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `git status --short -- 'docs/prd/Obsidian 插件化.md'`</summary>
+```
+Chunk ID: f991e8
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 16
+Output:
+?? "docs/prd/Obsidian \346\217\222\344\273\266\345\214\226.md"
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:45:03Z)**_
+
+已创建正式 PRD：
+
+[Obsidian 插件化.md](/Users/logo/self_repo/imghotpod/docs/prd/Obsidian%20插件化.md)
+
+这版已经从 research 收敛成产品需求，主路径明确为 Obsidian 的“图片文件 + 同名 sidecar 配置文件”模型，并补充了：
+
+- sidecar 命名规则
+- 支持的图片类型
+- 从图片 / sidecar 打开流程
+- 编辑模式和预览模式
+- 图片级 dirty 状态
+- 当前目录图片选择
+- `targetImagePath` 跳转
+- 目标缺失处理
+- 图片尺寸变化处理
+- 导出可达图、防循环
+- Obsidian API 适配要求
+- MVP 验收标准
+
+---
+
+_**User (2026-05-08 15:47:59Z)**_
+
+好的 我们基于当前的需求文档docs/prd/Obsidian 插件化.md   再输出一份技术文档(obsidian的插件化 技术文档) 帮我们前期确认详细的技术方案  其中ob插件放在当前的一个新的目录 ob_img_hotpod下
+
+---
+
+_**Agent (gpt-5.5 2026-05-08 15:48:16Z)**_
+
+我会基于这份 PRD 输出一份面向实现前确认的技术方案文档，重点明确插件目录 `ob_img_hotpod`、Obsidian API 入口、sidecar 文件处理、React/Leaflet 挂载、保存/预览/导出链路。这里先只写技术文档，不创建插件代码。
+
+_**Agent (gpt-5.5 2026-05-08 15:48:16Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,360p' 'docs/prd/Obsidian 插件化.md'`</summary>
+```
+Chunk ID: 803325
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2506
+Output:
+# Obsidian 插件化需求文档
+
+## 1. 背景
+
+当前 Leaflet 图片画布 MVP 已经支持基于本地图片的热点框选、图片间跳转、编辑模式、只读预览、回退逻辑、显式 JSON 保存，以及单页 HTML 预览导出。
+
+下一阶段需要将这套能力迁移为 Obsidian 插件，让用户可以在 Obsidian Vault 内围绕图片文件完成交互热点配置、预览跳转和单页 HTML 导出。
+
+Obsidian 版本不应直接照搬当前 Web App 的中心化 `project.json` 模型。Obsidian 用户天然以文件为核心管理内容，因此 MVP 优先采用“图片文件 + 同名 sidecar 配置文件”的模型。
+
+## 2. 产品目标
+
+Obsidian 插件 MVP 需要跑通以下完整流程：
+
+1. 用户在 Vault 中选择或打开一张图片。
+2. 插件根据图片路径查找同名 sidecar 配置文件。
+3. 如果 sidecar 存在，读取已有热点配置。
+4. 如果 sidecar 不存在，以空配置打开，不立即创建文件。
+5. 插件在 Obsidian 自定义 View 中显示 Leaflet 图片画布。
+6. 用户在编辑模式下框选热点区域。
+7. 用户为热点选择目标图片。
+8. 用户保存当前图片的 sidecar 配置。
+9. 用户切换到预览模式验证图片跳转、回退和图片选择。
+10. 用户从当前图片开始导出单页 HTML，HTML 内嵌所有可达图片并可独立打开。
+
+## 3. 非目标
+
+MVP 不做：
+
+- 中心化 `project.imghotpod.json` 项目集合。
+- 递归扫描整个 Vault。
+- Markdown 阅读模式嵌入渲染。
+- Obsidian 移动端完整适配。
+- 发布到 Obsidian 社区插件市场。
+- 多人协同和冲突合并。
+- 图片重命名或移动后的自动修复。
+- 图片裁剪、压缩、重采样或瓦片化。
+- `panel` action 展示。
+- `url` action 跳转。
+- GIF 动图语义。
+- 完全离线 Leaflet 内嵌导出。
+
+中心化项目文件可以作为后续增强能力，用于项目标题、起始图片、全局排序和批量管理，但不作为 Obsidian MVP 的主路径。
+
+## 4. 核心概念
+
+### 4.1 图片文件
+
+插件支持的静态图片扩展：
+
+```text
+.png
+.jpg
+.jpeg
+.webp
+```
+
+MVP 不支持 `.gif` 动图语义。后续如果需要支持 GIF，应先明确热点坐标是否绑定首帧、播放状态或时间点。
+
+### 4.2 Sidecar 配置文件
+
+每张图片可以有一个同名 sidecar 配置文件。
+
+命名规则：
+
+```text
+Demo/home.png
+-> Demo/home.imghotpod.json
+
+Demo/a.b.png
+-> Demo/a.b.imghotpod.json
+```
+
+判断当前图片是否有热点配置：
+
+```text
+sidecarPath = 去掉图片扩展名 + ".imghotpod.json"
+```
+
+如果 sidecar 文件存在，插件读取并渲染热点。
+
+如果 sidecar 文件不存在，插件以内存中的空配置打开图片。只有用户点击保存时，才创建 sidecar 文件。
+
+### 4.3 跳转目标
+
+Obsidian MVP 中，热点跳转目标使用 Vault 相对图片路径：
+
+```text
+targetImagePath = "Demo/detail.png"
+```
+
+不使用当前 Web MVP 的 `targetSceneId` 作为主引用。原因是 Obsidian 中真实稳定的对象是文件路径，而不是中心化项目里的 Scene id。
+
+## 5. 用户角色
+
+| 角色 | 说明 |
+| --- | --- |
+| Obsidian 编辑者 | 在 Vault 中打开图片、创建热点、配置跳转、保存 sidecar、导出 HTML |
+| Obsidian 观看者 | 在插件预览模式中点击热点、切换图片、回退 |
+| HTML 接收者 | 脱离 Obsidian 打开导出的单页 HTML 只读查看交互效果 |
+| 开发者 | 维护插件、适配 Obsidian API、复用现有 Leaflet 与导出逻辑 |
+
+## 6. 用户流程
+
+### 6.1 从图片打开交互式 View
+
+1. 用户在 Obsidian 文件列表中选中或打开图片。
+2. 用户执行命令：
+
+```text
+Open as interactive image
+```
+
+3. 插件确认当前文件是支持的图片类型。
+4. 插件计算 sidecar 路径。
+5. 插件读取 sidecar；如果不存在，则创建内存空配置。
+6. 插件打开自定义 `ItemView`。
+7. View 使用 Leaflet 渲染当前图片。
+
+### 6.2 从 sidecar 打开
+
+插件可以注册 `.imghotpod.json` 扩展对应的自定义 View。
+
+用户打开 sidecar 文件时：
+
+1. 插件读取 sidecar JSON。
+2. 插件读取 `imagePath`。
+3. 插件查找对应图片文件。
+4. 如果图片存在，打开交互式图片 View。
+5. 如果图片不存在，显示资源缺失错误。
+
+### 6.3 编辑模式
+
+编辑模式运行在插件自己的 `ItemView` 中，不改造 Obsidian 默认图片预览器。
+
+编辑能力：
+
+- 使用 Leaflet 显示当前图片。
+- 支持拖拽和平移图片。
+- 支持滚轮缩放和双击缩放。
+- 默认工具为 `select`。
+- `select` 模式下点击空白区域不新增热点。
+- `anchor` 模式下必须通过左键框选矩形区域创建热点。
+- 单击图片空白区域不能创建点锚点。
+- 热点保存 `region.x/y/width/height`。
+- `anchor.x/y` 保存为热点区域中心点。
+- 右侧属性面板支持编辑热点标题、�
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:48:16Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `ls -la docs && find docs -maxdepth 2 -type f | sort`</summary>
+```
+Chunk ID: 5d4d1e
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 232
+Output:
+total 0
+drwxr-xr-x@  6 logo  staff  192 May  8 23:06 .
+drwxr-xr-x@ 21 logo  staff  672 May  8 17:09 ..
+drwxr-xr-x@ 10 logo  staff  320 May  8 12:39 img
+drwxr-xr-x@  5 logo  staff  160 May  8 23:44 prd
+drwxr-xr-x@  3 logo  staff   96 May  8 11:40 refer
+drwxr-xr-x@  3 logo  staff   96 May  8 23:07 research
+docs/img/ChatGPT Image 2026年4月28日 14_04_18 (1).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_18 (2).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (3).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (4).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (5).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (6).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_19 (7).png
+docs/img/ChatGPT Image 2026年4月28日 14_04_20 (8).png
+docs/prd/Leaflet 图片画布.md
+docs/prd/Obsidian 插件化.md
+docs/prd/单页 HTML 预览导出.md
+docs/refer/refer.md
+docs/research/Obsidian 插件化调研.md
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:48:36Z)**_
+
+技术方案里有一个需要提前讲清楚的点：`home.imghotpod.json` 这种复合后缀不适合直接用 Obsidian 的 `registerExtensions(["json"], ...)`，否则会影响普通 JSON 文件。文档里我会建议 MVP 保留 `.imghotpod.json` 文件名，但通过命令/文件菜单识别路径后缀打开；如果未来必须双击自定义 View，可以另增 `.imghotpod` 扩展。
+
+_**Agent (gpt-5.5 2026-05-08 15:51:22Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `docs/prd/Obsidian 插件化技术文档.md`**
+
+```diff
++# Obsidian 插件化技术文档
++
++## 1. 技术目标
++
++本文基于 `docs/prd/Obsidian 插件化.md`，定义 Obsidian 插件 MVP 的实现方案。
++
++MVP 目标是在当前仓库中新增一个独立 Obsidian 插件目录：
++
++```text
++ob_img_hotpod/
++```
++
++插件需要在 Obsidian Vault 内支持：
++
++- 从图片文件打开交互式图片 View。
++- 查找、创建、读取和保存同名 sidecar JSON。
++- 在 Obsidian 自定义 View 中运行 React + Leaflet 编辑器。
++- 支持编辑模式和只读预览模式。
++- 支持基于 `targetImagePath` 的图片跳转和回退。
++- 支持从当前图片开始导出可达图为单页 HTML。
++
++## 2. 总体架构
++
++### 2.1 分层
++
++```text
++┌─────────────────────────────────────────────────────────────┐
++│ Obsidian Host                                               │
++│ Plugin / ItemView / Commands / Vault API / Notice            │
++└──────────────────────────────┬──────────────────────────────┘
++                               │
++┌──────────────────────────────▼──────────────────────────────┐
++│ ob_img_hotpod 插件适配层                                      │
++│ 文件识别 / sidecar 读写 / 图片 URL / 图片二进制 / HTML 写入     │
++└──────────────────────────────┬──────────────────────────────┘
++                               │
++┌──────────────────────────────▼──────────────────────────────┐
++│ React Editor Runtime                                         │
++│ Toolbar / Image List / LeafletCanvas / Inspector / Preview    │
++└──────────────────────────────┬──────────────────────────────┘
++                               │
++┌──────────────────────────────▼──────────────────────────────┐
++│ Shared Domain Logic                                          │
++│ types / coordinates / validation / action / html export       │
++└─────────────────────────────────────────────────────────────┘
++```
++
++### 2.2 插件目录
++
++Obsidian 插件放在当前仓库根目录的新目录下：
++
++```text
++ob_img_hotpod/
++```
++
++建议首版作为独立插件工程维护，不直接复用根目录 Vite 应用的入口文件。当前 Web MVP 的通用逻辑可以复制或抽取到插件内的 `src/shared/`，后续再抽成正式共享包。
++
++## 3. 目录结构
++
++推荐结构：
++
++```text
++ob_img_hotpod/
++  manifest.json
++  package.json
++  tsconfig.json
++  esbuild.config.mjs
++  styles.css
++  README.md
++  src/
++    main.ts
++    constants.ts
++    plugin/
++      ImageHotpodPlugin.ts
++      settings.ts
++    views/
++      ImageHotpodView.ts
++      mountReactApp.tsx
++    react/
++      AppRoot.tsx
++      components/
++        Toolbar.tsx
++        ImageList.tsx
++        LeafletCanvas.tsx
++        InspectorPanel.tsx
++        ValidationPanel.tsx
++    adapters/
++      obsidianFiles.ts
++      obsidianImages.ts
++      obsidianSidecars.ts
++      obsidianHtmlExport.ts
++    shared/
++      types.ts
++      sidecar.ts
++      coordinates.ts
++      validation.ts
++      actionRunner.ts
++      standaloneHtml.ts
++```
++
++### 3.1 根目录文件
++
++| 文件 | 作用 |
++| --- | --- |
++| `manifest.json` | Obsidian 插件元信息 |
++| `package.json` | 插件依赖和构建脚本 |
++| `tsconfig.json` | 插件 TypeScript 配置 |
++| `esbuild.config.mjs` | 按 Obsidian sample plugin 风格构建 `main.js` |
++| `styles.css` | 插件 View 样式和 Leaflet 样式覆盖 |
++
++### 3.2 产物
++
++Obsidian 最终加载以下文件：
++
++```text
++ob_img_hotpod/
++  manifest.json
++  main.js
++  styles.css
++```
++
++开发时可以把整个 `ob_img_hotpod` 目录复制或软链到测试 Vault：
++
++```text
++<Vault>/.obsidian/plugins/ob-img-hotpod/
++```
++
++## 4. Obsidian 插件入口
++
++### 4.1 Plugin 主类
++
++`ImageHotpodPlugin` 继承 Obsidian `Plugin`。
++
++职责：
++
++- 注册自定义 View。
++- 注册命令。
++- 注册文件菜单入口。
++- 加载和保存插件设置。
++- 打开指定图片对应的交互式 View。
++- 为 React App 提供 Vault API 适配器。
++
++核心伪代码：
++
++```ts
++export default class ImageHotpodPlugin extends Plugin {
++  async onload() {
++    await this.loadSettings();
++
++    this.registerView(IMAGE_HOTPOD_VIEW_TYPE, (leaf) => {
++      return new ImageHotpodView(leaf, this);
++    });
++
++    this.addCommand({
++      id: "open-as-interactive-image",
++      name: "Open as interactive image",
++      checkCallback: (checking) => {
++        const file = this.app.workspace.getActiveFile();
++        if (!file || !isSupportedImagePath(file.path)) return false;
++        if (!checking) this.openImage(file.path);
++        return true;
++      }
++    });
++
++    this.registerEvent(
++      this.app.workspace.on("file-menu", (menu, file) => {
++        if (isSupportedImagePath(file.path) || isSidecarPath(file.path)) {
++          menu.addItem((item) => {
++            item.setTitle("Open as interactive image");
++            item.onClick(() => this.openFile(file.path));
++          });
++        }
++      })
++    );
++  }
++}
++```
++
++### 4.2 自定义 View
++
++`ImageHotpodView` 继承 Obsidian `ItemView`。
++
++职责：
++
++- 持有当前打开的 `imagePath`。
++- 在 `onOpen` 中挂载 React root。
++- 在 `onClose` 中卸载 React root。
++- 向 React App 注入 `plugin` 和 adapters。
++- 控制 View 标题和图标。
++
++状态流：
++
++```text
++plugin.openImage(imagePath)
++  -> workspace.getLeaf / getRightLeaf / getLeaf
++  -> leaf.setViewState({
++       type: IMAGE_HOTPOD_VIEW_TYPE,
++       state: { imagePath }
++     })
++  -> ImageHotpodView.setState
++  -> React AppRoot 加载 imagePath
++```
++
++## 5. 文件模型
++
++### 5.1 支持图片
++
++MVP 支持静态图片：
++
++```text
++.png
++.jpg
++.jpeg
++.webp
++```
++
++判断函数：
++
++```ts
++function isSupportedImagePath(path: string): boolean {
++  return /\.(png|jpe?g|webp)$/i.test(path);
++}
++```
++
++### 5.2 Sidecar 命名
++
++```text
++Demo/home.png
++-> Demo/home.imghotpod.json
++
++Demo/a.b.png
++-> Demo/a.b.imghotpod.json
++```
++
++实现函数：
++
++```ts
++function toSidecarPath(imagePath: string): string {
++  return imagePath.replace(/\.[^/.]+$/, ".imghotpod.json");
++}
++```
++
++反向解析：
++
++```ts
++function sidecarToImagePath(sidecar: ImageSidecar): string {
++  return sidecar.imagePath;
++}
++```
++
++### 5.3 关于 `.imghotpod.json` 打开方式
++
++Obsidian 的扩展注册通常以文件最终扩展名为单位。`home.imghotpod.json` 的最终扩展名仍是 `json`，不适合通过注册 `json` 扩展接管打开方式，否则会影响 Vault 中所有普通 JSON 文件。
++
++因此 MVP 技术决策：
++
++- 保留 `.imghotpod.json` 作为 sidecar 文件名，便于用户识别和手动查看。
++- 不用 `registerExtensions(["json"], ...)` 接管 JSON。
++- 通过命令、文件菜单和路径后缀 `endsWith(".imghotpod.json")` 判断打开 sidecar。
++- 如果后续需要双击直接进入自定义 View，可以新增非复合扩展 `.imghotpod`，再用 Obsidian 扩展注册。
++
++## 6. Sidecar 数据结构
++
++### 6.1 TypeScript 类型
++
++```ts
++export const SIDECAR_SCHEMA_VERSION = "imghotpod-image/v1";
++
++export type HotpodSidecar = {
++  schemaVersion: typeof SIDECAR_SCHEMA_VERSION;
++  imagePath: string;
++  imageWidth: number;
++  imageHeight: number;
++  anchors: HotpodAnchor[];
++};
++
++export type HotpodAnchor = {
++  id: string;
++  title: string;
++  description: string;
++  x: number;
++  y: number;
++  zoom?: number;
++  visibleMinZoom?: number;
++  visibleMaxZoom?: number;
++  region: HotspotRegion;
++  style: AnchorStyle;
++  action: SceneAction;
++};
++
++export type SceneAction = {
++  type: "scene";
++  targetImagePath: string;
++  focusAnchorId?: string | null;
++};
++```
++
++### 6.2 与当前 Web MVP 类型差异
++
++| Web MVP | Obsidian MVP |
++| --- | --- |
++| `InteractiveMapProject` | `HotpodSidecar` |
++| `Scene` | 当前图片文件 |
++| `SceneImage.url` | `imagePath` |
++| `targetSceneId` | `targetImagePath` |
++| `project.json` dirty | 当前 sidecar dirty |
++
++Obsidian 版本仍复用图片像素坐标、热点矩形、Leaflet `L.CRS.Simple` 和 `ImageOverlay` 的渲染方式。
++
++## 7. Vault 适配器
++
++### 7.1 文件查找
++
++适配器：`src/adapters/obsidianFiles.ts`
++
++职责：
++
++- 根据 Vault 相对路径获取 `TFile`。
++- 判断路径是否为支持图片。
++- 判断路径是否为 sidecar。
++- 获取当前目录图片列表。
++
++```ts
++type ObsidianFiles = {
++  getFile(path: string): TFile | null;
++  fileExists(path: string): boolean;
++  listSiblingImages(imagePath: string): TFile[];
++};
++```
++
++当前目录图片列表规则：
++
++- 只扫描当前图片所在目录。
++- 不递归子目录。
++- 只返回 `.png/.jpg/.jpeg/.webp`。
++- 按文件名升序排序。
++
++### 7.2 图片运行时 URL
++
++适配器：`src/adapters/obsidianImages.ts`
++
++职责：
++
++- 把 Vault 图片文件转成 Leaflet 可用 URL。
++- 获取图片实际宽高。
++- 读取图片二进制用于导出。
++
++运行时预览：
++
++```text
++TFile
++  -> app.vault.getResourcePath(file)
++  -> Leaflet ImageOverlay
++```
++
++图片尺寸读取：
++
++```text
++resourceUrl
++  -> new Image()
++  -> onload
++  -> naturalWidth / naturalHeight
++```
++
++导出读取：
++
++```text
++TFile
++  -> app.vault.readBinary(file)
++  -> ArrayBuffer
++  -> Blob / base64 data URL
++```
++
++### 7.3 Sidecar 读写
++
++适配器：`src/adapters/obsidianSidecars.ts`
++
++职责：
++
++- 计算 sidecar 路径。
++- 读取 sidecar JSON。
++- 创建空 sidecar。
++- 保存 sidecar。
++- 处理解析失败和 schema 不支持。
++
++读取流程：
++
++```text
++imagePath
++  -> toSidecarPath(imagePath)
++  -> fileExists(sidecarPath)
++  -> read JSON if exists
++  -> parse + validate basic schema
++  -> return sidecar or empty draft
++```
++
++保存流程：
++
++```text
++sidecar
++  -> serialize JSON
++  -> if file exists: vault.modify(file, json)
++  -> else: vault.create(sidecarPath, json)
++```
++
++保存不自动写入 base64、resource URL、blob URL 或本机绝对路径。
++
++## 8. React App 设计
++
++### 8.1 顶层状态
++
++`AppRoot` 持有：
++
++```ts
++type AppState = {
++  imagePath: string;
++  sidecarPath: string;
++  sidecar: HotpodSidecar;
++  imageUrl: string;
++  imageSize: { width: number; height: number };
++  siblingImages: ImageListItem[];
++  mode: "edit" | "preview";
++  selectedTool: "select" | "anchor";
++  selectedAnchorId?: string;
++  dirty: boolean;
++  lastSavedAt?: string;
++  validationIssues: ValidationIssue[];
++  previewHistory: PreviewHistoryEntry[];
++  currentView?: ViewState;
++  loadingState: "loading" | "ready" | "error";
++  errorMessage?: string;
++};
++```
++
++### 8.2 启动加载
++
++```text
++AppRoot mounted with imagePath
++  -> loadImageContext(imagePath)
++  -> get image TFile
++  -> get resource URL
++  -> read image size
++  -> read sidecar or create empty draft
++  -> list sibling images
++  -> render editor
++```
++
++如果 sidecar 的 `imageWidth/imageHeight` 与实际图片尺寸不同：
++
++- 状态区显示尺寸变化提示。
++- 不自动迁移热点坐标。
++- 继续渲染。
++
++### 8.3 编辑状态更新
++
++每次创建、删除、移动或编辑热点：
++
++```text
++update sidecar in React state
++dirty = true
++validationIssues = validateDraft(sidecar)
++```
++
++保存成功：
++
++```text
++write sidecar
++dirty = false
++lastSavedAt = now
++```
++
++## 9. Leaflet 画布
++
++### 9.1 坐标系统
++
++继续使用当前 Web MVP 的方案：
++
++```text
++CRS: L.CRS.Simple
++bounds: [[0, 0], [imageHeight, imageWidth]]
++anchor render: L.latLng(anchor.y, anchor.x)
++region render: [[region.y, region.x], [region.y + h, region.x + w]]
++```
++
++存储坐标始终是图片像素坐标，不存 Leaflet 原始 `[lat, lng]`。
++
++### 9.2 编辑模式
++
++工具行为：
++
++- `select`：平移、缩放、选择已有热点。
++- `anchor`：左键拖拽框选矩形热点。
++- 单击空白区域不创建热点。
++- 创建热点时默认 action 为 `scene`，默认目标可以设置为当前目录下一张图片；如果没有其他图片，则目标为空并提示待配置。
++
++### 9.3 预览模式
++
++预览渲染：
++
++- 热点区域默认透明。
++- hover 时显示边框或弱高亮。
++- cursor 使用 pointer。
++- 点击只执行 `scene` action。
++- 不允许拖动或编辑热点。
++
++## 10. 图片跳转与回退
++
++### 10.1 跳转流程
++
++```text
++click hotspot
++  -> if dirty: block and show save prompt
++  -> validate targetImagePath
++  -> push current { imagePath, view } to history
++  -> loadImageContext(targetImagePath)
++  -> if target has sidecar: render anchors
++  -> else: render empty anchors
++  -> fitBounds target image
++```
++
++如果 `focusAnchorId` 存在：
++
++```text
++load target sidecar
++  -> find focus anchor
++  -> setView(anchor.x, anchor.y, anchor.zoom)
++```
++
++如果 `focusAnchorId` 不存在或无效：
++
++- 预览跳转可以回退为 `fitBounds`。
++- 校验面板应提示 focus anchor 无效。
++
++### 10.2 回退流程
++
++```text
++click back
++  -> pop history
++  -> loadImageContext(history.imagePath)
++  -> restore history.view
++```
++
++回退不修改 sidecar，不改变 dirty。
++
++## 11. 校验设计
++
++### 11.1 校验分层
++
++| 校验模式 | 使用场景 | 严格程度 |
++| --- | --- | --- |
++| `draft` | 编辑中和保存前 | 允许目标图片缺失 |
++| `preview` | 进入预览和执行跳转 | 当前操作目标必须有效 |
++| `export` | 导出单页 HTML | 所有可达图片和 sidecar 必须有效 |
++
++### 11.2 draft 校验
++
++- schemaVersion 正确。
++- imagePath 是 Vault 相对路径。
++- imagePath 与当前图片一致。
++- anchor 坐标在图片范围内。
++- region 在图片范围内。
++- zoom 在允许范围内。
++
++### 11.3 preview 校验
++
++- 当前图片存在。
++- 当前图片尺寸可读取。
++- 点击热点的 `targetImagePath` 非空。
++- 点击热点的目标图片存在。
++- 如果配置 `focusAnchorId`，目标 sidecar 中应存在该锚点。
++
++### 11.4 export 校验
++
++- 从当前图片开始可达图遍历不失败。
++- 所有 targetImagePath 都存在。
++- 所有存在 sidecar 的 JSON 都可解析。
++- 所有热点 region 均有效。
++- 所有图片二进制均可读取。
++- 所有图片均可转换为 data URL。
++
++## 12. 单页 HTML 导出设计
++
++### 12.1 导出入口
++
++导出按钮只在预览模式显示。
++
++导出状态：
++
++```ts
++type ExportState =
++  | { status: "idle" }
++  | { status: "running" }
++  | { status: "error"; message: string };
++```
++
++运行中按钮显示：
++
++```text
++生成 HTML...
++```
++
++### 12.2 可达图遍历
++
++从当前图片开始深度优先或广度优先遍历。
++
++```text
++queue = [startImagePath]
++visited = new Set()
++
++while queue not empty:
++  imagePath = queue.pop()
++  if visited has imagePath: continue
++  visited.add(imagePath)
++  sidecar = read sidecar if exists
++  for anchor in sidecar.anchors:
++    queue.push(anchor.action.targetImagePath)
++```
++
++循环引用通过 `visited` 去重，不报错。
++
++### 12.3 导出图结构
++
++```ts
++type ExportedGraph = {
++  schemaVersion: "imghotpod-html/v1";
++  startImagePath: string;
++  images: ExportedImage[];
++};
++
++type ExportedImage = {
++  path: string;
++  name: string;
++  width: number;
++  height: number;
++  dataUrl: string;
++  anchors: HotpodAnchor[];
++};
++```
++
++### 12.4 HTML 生成
++
++HTML 生成模块：`src/shared/standaloneHtml.ts`
++
++职责：
++
++- 安全序列化 `ExportedGraph`。
++- 内嵌 Viewer CSS。
++- 内嵌 Viewer runtime。
++- 引用 Leaflet CDN。
++- 显示项目标题或起始图片名。
++- 显示图片数量、当前图片名、回退按钮。
++- 渲染图片列表。
++- 渲染 Leaflet 画布。
++- 执行只读跳转和回退。
++
++安全要求：
++
++- JSON 序列化必须处理 `</script>`。
++- Viewer 渲染文本必须使用 `textContent` 或等价转义。
++- 不执行 sidecar 文本字段中的 HTML。
++
++### 12.5 HTML 写入
++
++Obsidian 插件内导出结果写入当前图片目录：
++
++```text
++Demo/interactive-map.html
++```
++
++如果文件已存在，MVP 可以覆盖前先提示；首版也可以生成带时间戳的文件名：
++
++```text
++interactive-map-20260508-153000.html
++```
++
++建议 MVP 固定文件名并覆盖前确认，避免输出过多文件。
++
++## 13. 构建方案
++
++### 13.1 技术栈
++
++插件工程使用：
++
++- TypeScript
++- React
++- React DOM
++- Leaflet
++- Obsidian API
++- esbuild
++
++`package.json` 依赖建议：
++
++```json
++{
++  "dependencies": {
++    "leaflet": "^1.9.4",
++    "react": "^19.2.6",
++    "react-dom": "^19.2.6"
++  },
++  "devDependencies": {
++    "obsidian": "latest",
++    "typescript": "^6.0.3",
++    "esbuild": "latest"
++  }
++}
++```
++
++### 13.2 构建输出
++
++构建命令：
++
++```text
++npm run build
++```
++
++输出：
++
++```text
++ob_img_hotpod/main.js
++ob_img_hotpod/styles.css
++ob_img_hotpod/manifest.json
++```
++
++开发命令：
++
++```text
++npm run dev
++```
++
++用于 watch 构建 `main.js`。
++
++### 13.3 React 和 Leaflet 打包
++
++MVP 将 React、React DOM 和 Leaflet 打包进插件 `main.js`。
++
++原因：
++
++- Obsidian 插件内部 View 不应依赖 CDN。
++- Vault 内编辑和预览需要稳定运行。
++- 单页 HTML 导出才允许使用 Leaflet CDN。
++
++Leaflet CSS 可以：
++
++- 在 `styles.css` 中引入必要样式。
++- 或复制 Leaflet 样式的必要部分。
++
++MVP 推荐在构建中保留 Leaflet 默认 CSS 的等价样式，避免 marker/pane/control 样式缺失。
++
++## 14. 与当前 Web MVP 的复用策略
++
++### 14.1 直接复用思路
++
++可迁移的逻辑：
++
++- 图片像素坐标。
++- Hotspot region。
++- Leaflet CRS.Simple 渲染方式。
++- 框选创建热点。
++- 透明热点预览。
++- 回退历史。
++- 单页 HTML Viewer 的设计。
++- data URL 导出流程。
++
++### 14.2 不直接复用的部分
++
++不直接复用：
++
++- `InteractiveMapProject` 作为主存储。
++- `Scene` 和 `targetSceneId` 作为主跳转模型。
++- `docs/img` 静态资源解析。
++- Express 本地服务。
++- 浏览器下载 `downloadText`。
++
++### 14.3 首版代码组织建议
++
++为了降低插件工程和现有 Web App 的构建耦合，首版建议将必要共享逻辑复制到：
++
++```text
++ob_img_hotpod/src/shared/
++```
++
++后续如果 Web App 和 Obsidian 插件都长期维护，再抽成：
++
++```text
++packages/imghotpod-core/
++```
++
++## 15. 错误处理
++
++| 错误 | 处理 |
++| --- | --- |
++| 当前文件不是图片 | Notice + View 内错误状态 |
++| sidecar 不存在 | 创建内存空配置，不写文件 |
++| sidecar JSON 解析失败 | 不覆盖原文件，显示解析错误 |
++| schemaVersion 不支持 | 拒绝加载，提示版本不兼容 |
++| imagePath 与当前图片不一致 | 提示配置不匹配 |
++| 图片加载失败 | 画布显示错误 |
++| 图片尺寸变化 | 显示提示，不自动迁移坐标 |
++| dirty 时切换图片 | 阻止切换，提示保存或放弃 |
++| targetImagePath 为空 | 预览点击失败并提示 |
++| targetImagePath 缺失 | 预览点击失败并提示目标路径 |
++| 导出读图失败 | 终止导出，显示失败图片路径 |
++| 导出 HTML 写入失败 | 显示 Obsidian Notice 和状态错误 |
++
++## 16. 测试策略
++
++### 16.1 单元测试
++
++优先覆盖纯函数：
++
++- `toSidecarPath`
++- `isSupportedImagePath`
++- sidecar parse/serialize
++- draft/preview/export validation
++- reachable graph traversal
++- safe JSON serialization
++- data URL conversion helper
++
++### 16.2 手动验收
++
++准备测试 Vault：
++
++```text
++Demo/
++  home.png
++  detail.png
++  checkout.webp
++```
++
++验收流程：
++
++1. 从 `home.png` 执行 `Open as interactive image`。
++2. 无 sidecar 时进入空热点编辑器。
++3. 框选热点并选择 `detail.png`。
++4. 保存后生成 `home.imghotpod.json`。
++5. 关闭并重新打开 `home.png`，热点恢复。
++6. 切换预览，点击热点跳到 `detail.png`。
++7. `detail.png` 无 sidecar 时正常显示空热点。
++8. 点击回退，恢复 `home.png` 和原视图。
++9. dirty 状态下尝试切换图片，被阻止并提示保存。
++10. 导出 `interactive-map.html`。
++11. 在浏览器打开 HTML，确认图片列表、热点跳转和回退可用。
++
++## 17. 风险与取舍
++
++### 17.1 复合后缀打开限制
++
++`home.imghotpod.json` 便于人类识别，但不适合作为 Obsidian 原生扩展注册目标。MVP 使用命令和文件菜单打开 sidecar。后续如果需要双击 sidecar 直接进入 View，可以新增 `.imghotpod` 文件格式。
++
++### 17.2 路径重命名
++
++sidecar 使用 Vault 相对路径。图片移动或重命名后，`imagePath` 和 `targetImagePath` 可能失效。MVP 只提示错误，不自动修复。
++
++### 17.3 图片尺寸变化
++
++用户替换同名图片后，旧热点坐标可能不再准确。MVP 不自动迁移，仅提示尺寸变化。
++
++### 17.4 插件体积
++
++React、React DOM、Leaflet 打包进插件会增加 `main.js` 体积。MVP 接受该取舍，换取插件内部稳定运行。
++
++### 17.5 Obsidian 移动端
++
++移动端触控、文件访问和性能边界不同。MVP 以桌面端为目标，不承诺移动端完整体验。
++
++## 18. 实施顺序建议
++
++1. 初始化 `ob_img_hotpod` 插件工程。
++2. 实现插件 `manifest.json`、构建脚本和基础 `Plugin` 类。
++3. 注册 `ImageHotpodView` 并完成 React 挂载/卸载。
++4. 实现图片路径识别、sidecar 路径计算和当前目录图片列表。
++5. 实现图片 resource URL 和图片尺寸读取。
++6. 实现 sidecar 读取、空配置创建和保存。
++7. 迁移 Leaflet 画布，支持图片显示、平移和缩放。
++8. 实现编辑模式框选热点和属性面板。
++9. 实现预览模式跳转、图片列表切换和回退。
++10. 实现校验分层。
++11. 实现可达图遍历和单页 HTML 导出。
++12. 补充单元测试和测试 Vault 手动验收。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:51:28Z)**_
+
+技术文档已经落盘。我会快速检查内容和路径，确认没有遗漏 `ob_img_hotpod` 目录约束和关键技术决策。
+
+_**Agent (gpt-5.5 2026-05-08 15:51:28Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' 'docs/prd/Obsidian 插件化技术文档.md'`</summary>
+```
+Chunk ID: a12e0e
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1918
+Output:
+# Obsidian 插件化技术文档
+
+## 1. 技术目标
+
+本文基于 `docs/prd/Obsidian 插件化.md`，定义 Obsidian 插件 MVP 的实现方案。
+
+MVP 目标是在当前仓库中新增一个独立 Obsidian 插件目录：
+
+```text
+ob_img_hotpod/
+```
+
+插件需要在 Obsidian Vault 内支持：
+
+- 从图片文件打开交互式图片 View。
+- 查找、创建、读取和保存同名 sidecar JSON。
+- 在 Obsidian 自定义 View 中运行 React + Leaflet 编辑器。
+- 支持编辑模式和只读预览模式。
+- 支持基于 `targetImagePath` 的图片跳转和回退。
+- 支持从当前图片开始导出可达图为单页 HTML。
+
+## 2. 总体架构
+
+### 2.1 分层
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│ Obsidian Host                                               │
+│ Plugin / ItemView / Commands / Vault API / Notice            │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ ob_img_hotpod 插件适配层                                      │
+│ 文件识别 / sidecar 读写 / 图片 URL / 图片二进制 / HTML 写入     │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ React Editor Runtime                                         │
+│ Toolbar / Image List / LeafletCanvas / Inspector / Preview    │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ Shared Domain Logic                                          │
+│ types / coordinates / validation / action / html export       │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 2.2 插件目录
+
+Obsidian 插件放在当前仓库根目录的新目录下：
+
+```text
+ob_img_hotpod/
+```
+
+建议首版作为独立插件工程维护，不直接复用根目录 Vite 应用的入口文件。当前 Web MVP 的通用逻辑可以复制或抽取到插件内的 `src/shared/`，后续再抽成正式共享包。
+
+## 3. 目录结构
+
+推荐结构：
+
+```text
+ob_img_hotpod/
+  manifest.json
+  package.json
+  tsconfig.json
+  esbuild.config.mjs
+  styles.css
+  README.md
+  src/
+    main.ts
+    constants.ts
+    plugin/
+      ImageHotpodPlugin.ts
+      settings.ts
+    views/
+      ImageHotpodView.ts
+      mountReactApp.tsx
+    react/
+      AppRoot.tsx
+      components/
+        Toolbar.tsx
+        ImageList.tsx
+        LeafletCanvas.tsx
+        InspectorPanel.tsx
+        ValidationPanel.tsx
+    adapters/
+      obsidianFiles.ts
+      obsidianImages.ts
+      obsidianSidecars.ts
+      obsidianHtmlExport.ts
+    shared/
+      types.ts
+      sidecar.ts
+      coordinates.ts
+      validation.ts
+      actionRunner.ts
+      standaloneHtml.ts
+```
+
+### 3.1 根目录文件
+
+| 文件 | 作用 |
+| --- | --- |
+| `manifest.json` | Obsidian 插件元信息 |
+| `package.json` | 插件依赖和构建脚本 |
+| `tsconfig.json` | 插件 TypeScript 配置 |
+| `esbuild.config.mjs` | 按 Obsidian sample plugin 风格构建 `main.js` |
+| `styles.css` | 插件 View 样式和 Leaflet 样式覆盖 |
+
+### 3.2 产物
+
+Obsidian 最终加载以下文件：
+
+```text
+ob_img_hotpod/
+  manifest.json
+  main.js
+  styles.css
+```
+
+开发时可以把整个 `ob_img_hotpod` 目录复制或软链到测试 Vault：
+
+```text
+<Vault>/.obsidian/plugins/ob-img-hotpod/
+```
+
+## 4. Obsidian 插件入口
+
+### 4.1 Plugin 主类
+
+`ImageHotpodPlugin` 继承 Obsidian `Plugin`。
+
+职责：
+
+- 注册自定义 View。
+- 注册命令。
+- 注册文件菜单入口。
+- 加载和保存插件设置。
+- 打开指定图片对应的交互式 View。
+- 为 React App 提供 Vault API 适配器。
+
+核心伪代码：
+
+```ts
+export de
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:51:28Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '260,620p' 'docs/prd/Obsidian 插件化技术文档.md'`</summary>
+```
+Chunk ID: 3dfc2a
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1926
+Output:
+- 如果后续需要双击直接进入自定义 View，可以新增非复合扩展 `.imghotpod`，再用 Obsidian 扩展注册。
+
+## 6. Sidecar 数据结构
+
+### 6.1 TypeScript 类型
+
+```ts
+export const SIDECAR_SCHEMA_VERSION = "imghotpod-image/v1";
+
+export type HotpodSidecar = {
+  schemaVersion: typeof SIDECAR_SCHEMA_VERSION;
+  imagePath: string;
+  imageWidth: number;
+  imageHeight: number;
+  anchors: HotpodAnchor[];
+};
+
+export type HotpodAnchor = {
+  id: string;
+  title: string;
+  description: string;
+  x: number;
+  y: number;
+  zoom?: number;
+  visibleMinZoom?: number;
+  visibleMaxZoom?: number;
+  region: HotspotRegion;
+  style: AnchorStyle;
+  action: SceneAction;
+};
+
+export type SceneAction = {
+  type: "scene";
+  targetImagePath: string;
+  focusAnchorId?: string | null;
+};
+```
+
+### 6.2 与当前 Web MVP 类型差异
+
+| Web MVP | Obsidian MVP |
+| --- | --- |
+| `InteractiveMapProject` | `HotpodSidecar` |
+| `Scene` | 当前图片文件 |
+| `SceneImage.url` | `imagePath` |
+| `targetSceneId` | `targetImagePath` |
+| `project.json` dirty | 当前 sidecar dirty |
+
+Obsidian 版本仍复用图片像素坐标、热点矩形、Leaflet `L.CRS.Simple` 和 `ImageOverlay` 的渲染方式。
+
+## 7. Vault 适配器
+
+### 7.1 文件查找
+
+适配器：`src/adapters/obsidianFiles.ts`
+
+职责：
+
+- 根据 Vault 相对路径获取 `TFile`。
+- 判断路径是否为支持图片。
+- 判断路径是否为 sidecar。
+- 获取当前目录图片列表。
+
+```ts
+type ObsidianFiles = {
+  getFile(path: string): TFile | null;
+  fileExists(path: string): boolean;
+  listSiblingImages(imagePath: string): TFile[];
+};
+```
+
+当前目录图片列表规则：
+
+- 只扫描当前图片所在目录。
+- 不递归子目录。
+- 只返回 `.png/.jpg/.jpeg/.webp`。
+- 按文件名升序排序。
+
+### 7.2 图片运行时 URL
+
+适配器：`src/adapters/obsidianImages.ts`
+
+职责：
+
+- 把 Vault 图片文件转成 Leaflet 可用 URL。
+- 获取图片实际宽高。
+- 读取图片二进制用于导出。
+
+运行时预览：
+
+```text
+TFile
+  -> app.vault.getResourcePath(file)
+  -> Leaflet ImageOverlay
+```
+
+图片尺寸读取：
+
+```text
+resourceUrl
+  -> new Image()
+  -> onload
+  -> naturalWidth / naturalHeight
+```
+
+导出读取：
+
+```text
+TFile
+  -> app.vault.readBinary(file)
+  -> ArrayBuffer
+  -> Blob / base64 data URL
+```
+
+### 7.3 Sidecar 读写
+
+适配器：`src/adapters/obsidianSidecars.ts`
+
+职责：
+
+- 计算 sidecar 路径。
+- 读取 sidecar JSON。
+- 创建空 sidecar。
+- 保存 sidecar。
+- 处理解析失败和 schema 不支持。
+
+读取流程：
+
+```text
+imagePath
+  -> toSidecarPath(imagePath)
+  -> fileExists(sidecarPath)
+  -> read JSON if exists
+  -> parse + validate basic schema
+  -> return sidecar or empty draft
+```
+
+保存流程：
+
+```text
+sidecar
+  -> serialize JSON
+  -> if file exists: vault.modify(file, json)
+  -> else: vault.create(sidecarPath, json)
+```
+
+保存不自动写入 base64、resource URL、blob URL 或本机绝对路径。
+
+## 8. React App 设计
+
+### 8.1 顶层状态
+
+`AppRoot` 持有：
+
+```ts
+type AppState = {
+  imagePath: string;
+  sidecarPath: string;
+  sidecar: HotpodSidecar;
+  imageUrl: string;
+  imageSize: { width: number; height: number };
+  siblingImages: ImageListItem[];
+  mode: "edit" | "preview";
+  selectedTool: "select" | "anchor";
+  selectedAnchorId?: string;
+  dirty: boolean;
+  lastSavedAt?: string;
+  validationIssues: ValidationIssue[];
+  previewHistory: PreviewHistoryEntry[];
+  currentView?: ViewState;
+  loadingState: "loading" | "ready" | "error";
+  errorMessage?: string;
+};
+```
+
+### 8.2 启动加载
+
+```text
+AppRoot mounted with imagePath
+  -> loadImageContext(imagePath)
+  -> get image TFile
+  -> get resource URL
+  -> read image size
+  -> read sidecar or create empty draft
+  -> list sibling images
+  -> render editor
+```
+
+如果 sidecar 的 `imageWidth/imageHeight` 与实际图片尺寸不同：
+
+- 状态区显示尺寸变化提示。
+- 不自动迁移热点坐标。
+- 继续渲染。
+
+### 8.3 编辑状态更新
+
+每次创建、删除、移动或编辑热点：
+
+```text
+update sidecar in React state
+dirty = true
+validationIssues = validateDraft(sidecar)
+```
+
+保存成功：
+
+```text
+write sidecar
+dirty = false
+lastSavedAt = now
+```
+
+## 9. Leaflet 画布
+
+### 9.1 坐标系统
+
+继续使用当前 Web MVP 的方案：
+
+```text
+CRS: L.CRS.Simple
+bounds: [[0, 0], [imageHeight, imageWidth]]
+anchor render: L.latLng(anchor.y, anchor.x)
+region render: [[region.y, region.x], [region.y + h, region.x + w]]
+```
+
+存储坐标始终是图片像素坐标，不存 Leaflet 原始 `[lat, lng]`。
+
+### 9.2 编辑模式
+
+工具行为：
+
+- `select`：平移、缩放、选择已有热点。
+- `anchor`：左键拖拽框选矩形热点。
+- 单击空白区域不创建热点。
+- 创建热点时默认 action 为 `scene`，默认目标可以设置为当前目录下一张图片；如果没有其他图片，则目标为空
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:51:28Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `git status --short -- 'docs/prd/Obsidian 插件化技术文档.md'`</summary>
+```
+Chunk ID: b73d68
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 28
+Output:
+?? "docs/prd/Obsidian \346\217\222\344\273\266\345\214\226\346\212\200\346\234\257\346\226\207\346\241\243.md"
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-08 15:51:33Z)**_
+
+已输出技术文档：
+
+[Obsidian 插件化技术文档.md](/Users/logo/self_repo/imghotpod/docs/prd/Obsidian%20插件化技术文档.md)
+
+文档里已明确：
+
+- 插件目录使用 `ob_img_hotpod/`
+- 插件工程结构、构建方式和产物
+- Obsidian `Plugin` / `ItemView` / Command / 文件菜单接入方式
+- `.imghotpod.json` sidecar 的技术处理方式
+- 为什么不直接用 `registerExtensions(["json"])`
+- Vault 文件、图片 URL、sidecar 读写适配器
+- React + Leaflet 编辑器状态设计
+- 编辑模式、预览模式、跳转、回退
+- 校验分层
+- 单页 HTML 导出可达图遍历和防循环
+- 与当前 Web MVP 的复用/不复用边界
+- 实施顺序建议
+
+---
+
+_**User (2026-05-09 02:12:26Z)**_
+
+$openspec-apply-change  add-single-html-preview-export
+
+---
+
+_**Agent (gpt-5.5 2026-05-09 02:12:35Z)**_
+
+Using change: `add-single-html-preview-export`. To override later, use `$openspec-apply-change <other-change>`.
+
+我会先读取 OpenSpec apply 指令和上下文文件，然后按 tasks 顺序实现，并在每个任务完成后更新 `tasks.md`。
+
+_**Agent (gpt-5.5 2026-05-09 02:12:35Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec status --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 6c229e
+Wall time: 1.0012 seconds
+Process running with session ID 8574
+Original token count: 134
+Output:
+{
+  "changeName": "add-single-html-preview-export",
+  "schemaName": "spec-driven",
+  "isComplete": true,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done"
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "done"
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "done"
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "done"
+    }
+  ]
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:35Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec instructions apply --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: d10b78
+Wall time: 1.0010 seconds
+Process running with session ID 10677
+Original token count: 1292
+Output:
+{
+  "changeName": "add-single-html-preview-export",
+  "changeDir": "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export",
+  "schemaName": "spec-driven",
+  "contextFiles": {
+    "proposal": [
+      "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/proposal.md"
+    ],
+    "specs": [
+      "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md"
+    ],
+    "design": [
+      "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/design.md"
+    ],
+    "tasks": [
+      "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/tasks.md"
+    ]
+  },
+  "progress": {
+    "total": 24,
+    "complete": 0,
+    "remaining": 24
+  },
+  "tasks": [
+    {
+      "id": "1",
+      "description": "1.1 新增 HTML 导出模块，定义从当前项目生成单页 HTML 的入口。",
+      "done": false
+    },
+    {
+      "id": "2",
+      "description": "1.2 实现图片资源读取流程：通过现有图片路径解析逻辑获取 Blob，并将 Blob 转成 `data:image/png;base64,...`。",
+      "done": false
+    },
+    {
+      "id": "3",
+      "description": "1.3 实现 `exportedProject` 深拷贝生成逻辑，将 `scenes[*].image.url` 替换为 data URL，且不修改当前 `project`。",
+      "done": false
+    },
+    {
+      "id": "4",
+      "description": "1.4 实现安全 JSON 序列化，避免 `</script>` 或特殊字符破坏导出 HTML。",
+      "done": false
+    },
+    {
+      "id": "5",
+      "description": "1.5 实现 `interactive-map.html` 下载逻辑，文件名固定为 `interactive-map.html`。",
+      "done": false
+    },
+    {
+      "id": "6",
+      "description": "2.1 新增单页 HTML Viewer template，包含 Viewer CSS、Leaflet CDN 链接和 Viewer runtime。",
+      "done": false
+    },
+    {
+      "id": "7",
+      "description": "2.2 实现 Viewer 顶部信息栏：项目标题、Scene 总数、当前 Scene 名称和回退按钮。",
+      "done": false
+    },
+    {
+      "id": "8",
+      "description": "2.3 实现 Viewer 左侧 Scene 列表，支持点击切换 Scene 并记录回退历史。",
+      "done": false
+    },
+    {
+      "id": "9",
+      "description": "2.4 实现 Leaflet 初始化、`L.CRS.Simple`、`ImageOverlay`、bounds、fitBounds、拖拽、滚轮缩放和双击缩放。",
+      "done": false
+    },
+    {
+      "id": "10",
+      "description": "2.5 实现热点矩形渲染：默认透明、悬停显示可点击状态、点击执行 `scene` action。",
+      "done": false
+    },
+    {
+      "id": "11",
+      "description": "2.6 实现 `focusAnchorId` 聚焦和回退视图恢复。",
+      "done": false
+    },
+    {
+      "id": "12",
+      "description": "2.7 实现 CDN Leaflet 加载失败提示。",
+      "done": false
+    },
+    {
+      "id": "13",
+      "description": "2.8 确保 Viewer 不提供新增、拖动、删除、保存、导入或导出能力，并忽略 `panel/url` action。",
+      "done": false
+    },
+    {
+      "id": "14",
+      "description": "3.1 在预览模式顶部工具栏新增“导出 HTML”按钮，编辑模式不显示该入口。",
+      "done": false
+    },
+    {
+      "id": "15",
+      "description": "3.2 新增 `htmlExporting` 或等价状态，生成期间显示“生成 HTML...”并禁用重复点击。",
+      "done": false
+    },
+    {
+      "id": "16",
+      "description": "3.3 点击导出 HTML 时复用完整业务校验，失败时不下载文件并展示校验错误。",
+      "done": false
+    },
+    {
+      "id": "17",
+      "description": "3.4 导出失败时展示错误原因，且不改变 `dirty`、`project`、`mode` 或 `previewHistory`。",
+      "done": false
+    },
+    {
+      "id": "18",
+      "description": "3.5 导出成功时下载 HTML，且不改变 `dirty` 和当前预览状态。",
+      "done": false
+    },
+    {
+      "id": "19",
+      "description": "4.1 为 `exportedProject` 生成添加单元测试：图片 URL 替换为 data URL，原项目不被修改。",
+      "done": false
+    },
+    {
+      "id": "20",
+      "description": "4.2 为安全 JSON 序列化添加测试，覆盖 `</script>` 和特殊字符。",
+      "done": false
+    },
+    {
+      "id": "21",
+      "description": "4.3 为图片读取或 data URL 转换失败添加测试，验证不会下载且状态不被污染。",
+      "done": false
+    },
+    {
+      "id": "22",
+      "description": "4.4 为 HTML 字符串添加测试，验证包含 Leaflet CDN、顶部栏容器、Viewer runtime 和 data URL 图片。",
+      "done": false
+    },
+    {
+      "id": "23",
+      "description": "4.5 手动或自动验证导出的 HTML 在停止本地开发服务器后可打开、显示图片、切换 Scene、点击热点跳转并回退。",
+      "done": false
+    },
+    {
+      "id": "24",
+  
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:45Z)**_
+
+## Implementing: add-single-html-preview-export (schema: spec-driven)
+
+Progress: 0/24 tasks complete. 我会先读完整 change 上下文和当前实现入口，确认导出能力应该接入到哪里。
+
+_**Agent (gpt-5.5 2026-05-09 02:12:45Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 594f01
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:45Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: e52040
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:45Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' openspec/changes/add-single-html-preview-export/proposal.md`</summary>
+```
+Chunk ID: e7eecc
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 505
+Output:
+## Why
+
+当前 MVP 已经具备内置只读预览，但预览效果仍依赖编辑器应用、`docs/img` 原始图片目录和本地服务。用户需要一个更容易分享和演示的交付物：在预览页一键导出单个 HTML 文件，让接收方无需运行项目即可查看当前图片跳转效果。
+
+## What Changes
+
+- 在预览页面新增“导出 HTML”入口，导出期间显示“生成 HTML...”并禁止重复点击。
+- 导出前复用完整业务校验；校验失败不下载文件。
+- 生成 `interactive-map.html`，内嵌当前项目配置和所有 Scene 图片的 base64 data URL。
+- 为 HTML 导出生成独立 `exportedProject`，将 `scenes[*].image.url` 替换为 data URL，但不回写编辑器当前项目。
+- 导出的 HTML 使用轻量只读 Viewer，支持项目标题、Scene 数量、当前 Scene、Scene 列表、Leaflet 画布、热点跳转和回退。
+- 导出的 HTML 允许通过 CDN 加载 Leaflet JS/CSS，不要求完全离线。
+- 导出失败时不改变 `dirty`、不修改当前项目、不退出预览模式、不清空预览历史。
+- 保持当前 `project.json` 保存/导出逻辑不变，仍不写入图片二进制或 data URL。
+
+## Capabilities
+
+### New Capabilities
+
+无。
+
+### Modified Capabilities
+
+- `leaflet-image-canvas`: 增加从内置只读预览导出单页 HTML 预览交付物的需求。
+
+## Impact
+
+- 影响 `src/App.tsx` 顶部工具栏和预览模式状态，新增导出 HTML 入口和生成中状态。
+- 新增 HTML 导出模块，负责完整校验、图片 fetch、Blob 转 data URL、`exportedProject` 生成、HTML 字符串生成和下载。
+- 新增轻量 Viewer template/runtime，用于导出的 HTML 文件中复现当前只读预览核心交互。
+- 可能新增针对 HTML 生成、data URL 替换和导出失败路径的单元测试。
+- 不引入新的本地后端接口；导出读取现有 `assetResolver` 解析后的图片 URL。
+- 导出 HTML 依赖 Leaflet CDN 可用，完全离线版本作为后续扩展。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:45Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,320p' openspec/changes/add-single-html-preview-export/design.md`</summary>
+```
+Chunk ID: dc5c24
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1179
+Output:
+## Context
+
+现有应用已经有两类导出能力：保存/导出 `project.json`，以及编辑器内置只读预览。`project.json` 导出保持配置纯净，不包含图片二进制、data URL 或运行时 URL；内置预览依赖当前 React 应用、`assetResolver` 和本地服务提供的 `/assets/docs-img/...` 图片资源。
+
+本变更要新增第三种交付形态：从预览页导出一个单独的 `interactive-map.html`。该 HTML 内嵌项目配置和图片 data URL，允许通过 CDN 加载 Leaflet JS/CSS，打开后提供和当前内置预览一致的只读核心交互。
+
+关键约束：
+
+- 导出入口在预览模式显示。
+- 导出的 HTML 不依赖 `docs/img`、`/assets/docs-img/...` 或本地开发服务器加载图片。
+- 导出的 HTML 允许依赖 Leaflet CDN，因此不是完全离线版本。
+- 当前编辑器内的 `project` 不能被导出过程污染；`project.json` 仍保存原始相对图片路径。
+- 导出失败不能改变 `dirty`、不能退出预览、不能清空预览历史。
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- 在预览页提供“导出 HTML”能力。
+- 生成 `interactive-map.html`，内嵌只读 Viewer runtime、当前项目配置和 base64 图片。
+- 为 HTML 导出生成 `exportedProject`，将 `scenes[*].image.url` 替换为 data URL。
+- 在导出 HTML 中提供顶部信息栏、Scene 列表、Leaflet 图片画布、透明热点、`scene` action 跳转和回退。
+- 复用完整业务校验，并增加图片 fetch / data URL 转换失败处理。
+- 导出过程中显示“生成 HTML...”，避免重复点击。
+
+**Non-Goals:**
+
+- 不实现 zip 导出。
+- 不实现完全离线 Leaflet 内嵌版本。
+- 不导出编辑器 React 应用。
+- 不支持导出 HTML 中的编辑能力。
+- 不在导出 HTML 中执行 `panel` 或 `url` action。
+- 不做图片压缩、瓦片化或按 Scene 选择导出。
+
+## Decisions
+
+### 1. 使用轻量 Viewer template，而不是导出完整 React 应用
+
+导出 HTML 只需要只读预览，不需要编辑、导入、保存、属性面板和 React 状态树。使用轻量 template 可以降低文件复杂度，也避免暴露编辑功能。
+
+替代方案是把 Vite 构建产物和当前 React 应用打进 HTML；这会带来更大体积和更多状态分支，也难以保证导出后只读边界。
+
+### 2. `exportedProject.scenes[*].image.url` 直接替换为 data URL
+
+导出时基于当前 `project` 深拷贝生成 `exportedProject`，逐个 Scene 读取运行时图片 Blob 并转为 data URL，然后把 `SceneImage.url` 替换为该 data URL。这样导出 Viewer 不需要额外的 `imageDataUrlMap` 解析层，仍可用 `scene.image.width/height` 和现有像素坐标模型渲染热点。
+
+编辑器当前项目不变，保存/导出 `project.json` 仍写 `docs/img/...` 相对路径，避免破坏既有数据契约。
+
+### 3. Leaflet JS/CSS 通过 CDN 加载
+
+本阶段目标是单 HTML 交付物，而不是完全离线包。允许 CDN 可减少生成逻辑复杂度和 HTML 文件大小。导出的 HTML 需要在无法加载 CDN 时显示可理解的失败状态。
+
+完全离线版本后续可通过内嵌 Leaflet JS/CSS 或 zip 导出实现。
+
+### 4. 导出失败不影响编辑器状态
+
+导出是一次派生操作，不是项目保存。图片 fetch、data URL 转换或 HTML 生成失败时，只展示错误，不修改 `project`、`dirty`、`mode` 或 `previewHistory`。导出成功也不应把 `dirty` 置为 false，因为 HTML 导出不是项目保存。
+
+### 5. 导出 HTML runtime 只执行 `scene` action
+
+现有产品路径已经收敛到图片间跳转。导出 Viewer 只消费 `scene` action；历史 `panel` / `url` action 忽略且不得导致页面崩溃。这样导出行为和当前预览产品边界一致。
+
+## Risks / Trade-offs
+
+- **CDN 不可访问** → 导出 HTML 无法初始化 Leaflet。Viewer 应显示加载失败提示；完全离线版本放入后续扩展。
+- **文件体积较大** → 当前图片约 14MB，base64 后预计 20MB 以上。MVP 接受该体积；生成期间通过“生成 HTML...”状态降低误操作。
+- **图片转换耗时** → 多张图片 fetch / Blob 转 data URL 可能让 UI 短暂等待。导出按钮需要禁用重复点击，错误需要可恢复。
+- **HTML 内嵌 JSON 安全** → 项目标题、Scene 名称和锚点标题来自项目数据。生成 HTML 时需要安全序列化 JSON，Viewer 渲染文本时使用 `textContent` 或等价转义，避免 `</script>` 或 HTML 注入破坏页面。
+- **Viewer 逻辑和内置预览重复** → 轻量 Viewer 会和 React 预览存在部分重复逻辑。MVP 接受重复以换取单文件导出简单性；后续可抽取共享纯函数。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:45Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,320p' openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md`</summary>
+```
+Chunk ID: 62dfe1
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1400
+Output:
+## ADDED Requirements
+
+### Requirement: 导出单页 HTML 预览
+
+系统 SHALL 支持用户从预览页面导出一个单独的 `interactive-map.html` 文件，该文件内嵌当前项目配置和所有 Scene 图片的 data URL，并通过 CDN 加载 Leaflet 以呈现只读预览交互。
+
+#### Scenario: 预览页面显示 HTML 导出入口
+- **WHEN** 系统处于预览模式
+- **THEN** 顶部工具栏 SHALL 显示“导出 HTML”入口
+- **AND** 编辑模式下该入口 SHALL NOT 显示
+
+#### Scenario: 导出前执行完整校验
+- **WHEN** 用户点击“导出 HTML”
+- **THEN** 系统 SHALL 执行完整业务校验
+- **AND** 校验失败时系统 MUST NOT 下载 HTML 文件
+- **AND** 系统 SHALL 在当前校验或状态区域展示错误
+
+#### Scenario: 生成期间禁用重复点击
+- **WHEN** 系统正在生成 HTML
+- **THEN** “导出 HTML”按钮 SHALL 显示“生成 HTML...”
+- **AND** 用户 MUST NOT 能重复触发新的 HTML 导出
+
+#### Scenario: 生成 exportedProject
+- **WHEN** 完整校验通过并开始生成 HTML
+- **THEN** 系统 SHALL 基于当前项目深拷贝生成 `exportedProject`
+- **AND** 系统 SHALL 将 `exportedProject.scenes[*].image.url` 替换为对应图片的 `data:image/png;base64,...` URL
+- **AND** 系统 MUST NOT 将 data URL 回写到编辑器当前项目
+
+#### Scenario: 保持 project.json 数据契约
+- **WHEN** 用户保存或导出 `project.json`
+- **THEN** `project.json` SHALL 继续保存 `docs/img/...` 相对图片路径
+- **AND** `project.json` MUST NOT 因 HTML 导出能力而包含图片二进制或 data URL
+
+#### Scenario: 导出成功下载 HTML
+- **WHEN** HTML 生成成功
+- **THEN** 系统 SHALL 下载文件名为 `interactive-map.html` 的单页 HTML
+- **AND** 导出成功 MUST NOT 改变当前项目的 `dirty` 状态
+- **AND** 导出成功 MUST NOT 退出预览模式
+
+#### Scenario: 导出失败保持当前状态
+- **WHEN** 图片 fetch、Blob 转 data URL 或 HTML 生成失败
+- **THEN** 系统 MUST NOT 下载 HTML 文件
+- **AND** 系统 MUST NOT 修改当前项目数据
+- **AND** 系统 MUST NOT 改变 `dirty`
+- **AND** 系统 MUST NOT 退出预览模式
+- **AND** 系统 MUST NOT 清空预览历史
+- **AND** 系统 SHALL 展示失败原因
+
+### Requirement: 单页 HTML 只读 Viewer
+
+导出的 `interactive-map.html` SHALL 提供只读 Viewer，用于复现当前内置预览的核心交互，并且不得暴露编辑器能力。
+
+#### Scenario: HTML 打开后渲染预览框架
+- **WHEN** 用户在浏览器中打开 `interactive-map.html`
+- **THEN** HTML SHALL 显示顶部信息栏
+- **AND** 顶部信息栏 SHALL 展示项目标题、Scene 总数、当前 Scene 名称和回退按钮
+- **AND** HTML SHALL 显示左侧 Scene 图片列表
+- **AND** HTML SHALL 显示 Leaflet 图片画布
+
+#### Scenario: HTML 默认进入起始 Scene
+- **WHEN** HTML Viewer 初始化完成
+- **THEN** 系统 SHALL 默认显示 `startSceneId` 指向的 Scene
+- **AND** 系统 SHALL 对该 Scene 图片执行整图显示
+
+#### Scenario: HTML 使用 CDN 加载 Leaflet
+- **WHEN** HTML Viewer 初始化
+- **THEN** HTML SHALL 通过 CDN 加载 Leaflet JS/CSS
+- **AND** HTML SHALL 允许依赖网络访问 CDN
+- **AND** CDN 加载失败时 HTML SHALL 显示可理解的加载失败状态
+
+#### Scenario: HTML 不依赖本地图片资源
+- **WHEN** HTML Viewer 渲染 Scene 图片
+- **THEN** Leaflet `ImageOverlay` SHALL 使用 `SceneImage.url` 中的 data URL
+- **AND** HTML 运行时 MUST NOT 通过 `/assets/docs-img/...` 加载图片
+- **AND** HTML 运行时 MUST NOT 通过 `docs/img/...` 加载图片
+
+#### Scenario: HTML 支持 Scene 列表选择
+- **WHEN** 用户点击左侧 Scene 图片列表中的任一 Scene
+- **THEN** Viewer SHALL 切换到该 Scene
+- **AND** Viewer SHALL 记录切换前的 Scene、视图中心和缩放到回退历史
+
+#### Scenario: HTML 支持热点跳转
+- **WHEN** 用户点击带 `scene` action 的热点区域
+- **THEN** Viewer SHALL 切换到 `targetSceneId` 指向的 Scene
+- **AND** 如果 action 没有有效 `focusAnchorId`，Viewer SHALL 对目标 Scene 执行整图显示
+- **AND** Viewer SHALL 记录跳转前的 Scene、视图中心和缩放到回退历史
+
+#### Scenario: HTML 支持聚焦目标锚点
+- **WHEN** 用户点击的 `scene` action 包含有效 `focusAnchorId`
+- **THEN** Viewer SHALL 切换到目标 Scene
+- **AND** Viewer SHALL 聚焦到目标锚点的 `x/y` 和 `zoom`
+
+#### Scenario: HTML 支持回退
+- **WHEN** 回退历史非空且用户点击回退按钮
+- **THEN** Viewer SHALL 返回上一条历史中的 Scene
+- **AND** Viewer SHALL 恢复该历史记录中的视图中心和缩放
+
+#### Scenario: HTML 热点默认透明
+- **WHEN** Viewer 处于只读预览状态
+- **THEN** 热点区域 SHALL 默认全透明
+- **AND** 用户鼠标悬停热点区域时 SHALL 显示可点击状态和手型光标
+
+#### Scenario: HTML 不提供编辑能力
+-
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:45Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' openspec/changes/add-single-html-preview-export/tasks.md`</summary>
+```
+Chunk ID: ff90ff
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 669
+Output:
+## 1. 导出数据与 HTML 生成
+
+- [ ] 1.1 新增 HTML 导出模块，定义从当前项目生成单页 HTML 的入口。
+- [ ] 1.2 实现图片资源读取流程：通过现有图片路径解析逻辑获取 Blob，并将 Blob 转成 `data:image/png;base64,...`。
+- [ ] 1.3 实现 `exportedProject` 深拷贝生成逻辑，将 `scenes[*].image.url` 替换为 data URL，且不修改当前 `project`。
+- [ ] 1.4 实现安全 JSON 序列化，避免 `</script>` 或特殊字符破坏导出 HTML。
+- [ ] 1.5 实现 `interactive-map.html` 下载逻辑，文件名固定为 `interactive-map.html`。
+
+## 2. 只读 Viewer Template
+
+- [ ] 2.1 新增单页 HTML Viewer template，包含 Viewer CSS、Leaflet CDN 链接和 Viewer runtime。
+- [ ] 2.2 实现 Viewer 顶部信息栏：项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+- [ ] 2.3 实现 Viewer 左侧 Scene 列表，支持点击切换 Scene 并记录回退历史。
+- [ ] 2.4 实现 Leaflet 初始化、`L.CRS.Simple`、`ImageOverlay`、bounds、fitBounds、拖拽、滚轮缩放和双击缩放。
+- [ ] 2.5 实现热点矩形渲染：默认透明、悬停显示可点击状态、点击执行 `scene` action。
+- [ ] 2.6 实现 `focusAnchorId` 聚焦和回退视图恢复。
+- [ ] 2.7 实现 CDN Leaflet 加载失败提示。
+- [ ] 2.8 确保 Viewer 不提供新增、拖动、删除、保存、导入或导出能力，并忽略 `panel/url` action。
+
+## 3. 编辑器接入与状态处理
+
+- [ ] 3.1 在预览模式顶部工具栏新增“导出 HTML”按钮，编辑模式不显示该入口。
+- [ ] 3.2 新增 `htmlExporting` 或等价状态，生成期间显示“生成 HTML...”并禁用重复点击。
+- [ ] 3.3 点击导出 HTML 时复用完整业务校验，失败时不下载文件并展示校验错误。
+- [ ] 3.4 导出失败时展示错误原因，且不改变 `dirty`、`project`、`mode` 或 `previewHistory`。
+- [ ] 3.5 导出成功时下载 HTML，且不改变 `dirty` 和当前预览状态。
+
+## 4. 测试与验收
+
+- [ ] 4.1 为 `exportedProject` 生成添加单元测试：图片 URL 替换为 data URL，原项目不被修改。
+- [ ] 4.2 为安全 JSON 序列化添加测试，覆盖 `</script>` 和特殊字符。
+- [ ] 4.3 为图片读取或 data URL 转换失败添加测试，验证不会下载且状态不被污染。
+- [ ] 4.4 为 HTML 字符串添加测试，验证包含 Leaflet CDN、顶部栏容器、Viewer runtime 和 data URL 图片。
+- [ ] 4.5 手动或自动验证导出的 HTML 在停止本地开发服务器后可打开、显示图片、切换 Scene、点击热点跳转并回退。
+- [ ] 4.6 运行 `npm run typecheck`、`npm test`、`npm run build`。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:54Z)**_
+
+Working on tasks 1.1-1.5 and 2.1-2.8: 我会先新增一个独立导出模块，把图片读取、data URL 替换、安全序列化、HTML Viewer template 都集中在那里，避免把 `App.tsx` 变得过重。
+
+_**Agent (gpt-5.5 2026-05-09 02:12:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,360p' src/App.tsx`</summary>
+```
+Chunk ID: c953fa
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2655
+Output:
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+
+import { InspectorPanel } from "./components/InspectorPanel";
+import { LeafletCanvas, type FocusRequest, type ViewRequest } from "./components/LeafletCanvas";
+import { SceneRail } from "./components/SceneRail";
+import { resolveActionEffect } from "./lib/actionRunner";
+import { loadImageAssets } from "./lib/assets";
+import type { ImagePoint } from "./lib/coordinates";
+import { STATIC_IMAGE_ASSETS } from "./lib/imageManifest";
+import {
+  addAnchor,
+  applyImageAssetsToProject,
+  createHotspotAnchor,
+  createProjectFromImages,
+  deleteAnchor,
+  updateAnchor
+} from "./lib/project";
+import {
+  parseProjectJson,
+  serializeProject,
+  validateProject,
+  type ValidationMode
+} from "./lib/validation";
+import type {
+  Anchor,
+  EditorMode,
+  EditorTool,
+  HotspotRegion,
+  ImageAsset,
+  InteractiveMapProject,
+  Scene,
+  ValidationIssue,
+  ViewState
+} from "./lib/types";
+
+type PreviewReturnState = {
+  sceneId: string;
+  anchorId?: string;
+};
+
+type PreviewHistoryEntry = {
+  sceneId: string;
+  anchorId?: string;
+  view?: ViewState;
+};
+
+type PanelState = {
+  anchorId: string;
+  title: string;
+  body: string;
+  imageUrl?: string;
+};
+
+function downloadText(filename: string, text: string) {
+  const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function validate(project: InteractiveMapProject, images: ImageAsset[], mode: ValidationMode): ValidationIssue[] {
+  return validateProject(project, images, mode);
+}
+
+function getNextSceneId(project: InteractiveMapProject, sceneId: string): string {
+  const sceneIndex = project.scenes.findIndex((scene) => scene.id === sceneId);
+  if (sceneIndex < 0 || project.scenes.length === 0) {
+    return project.startSceneId;
+  }
+
+  return project.scenes[(sceneIndex + 1) % project.scenes.length]?.id ?? project.startSceneId;
+}
+
+function moveAnchorPatch(anchor: Anchor, point: ImagePoint, scene: Scene): Partial<Anchor> {
+  if (!anchor.region) {
+    return {
+      x: point.x,
+      y: point.y
+    };
+  }
+
+  const maxX = Math.max(0, scene.image.width - anchor.region.width);
+  const maxY = Math.max(0, scene.image.height - anchor.region.height);
+  const x = Math.round(Math.min(maxX, Math.max(0, point.x - anchor.region.width / 2)));
+  const y = Math.round(Math.min(maxY, Math.max(0, point.y - anchor.region.height / 2)));
+  const region = {
+    ...anchor.region,
+    x,
+    y
+  };
+
+  return {
+    region,
+    x: Math.round(region.x + region.width / 2),
+    y: Math.round(region.y + region.height / 2)
+  };
+}
+
+export function App() {
+  const [images, setImages] = useState<ImageAsset[]>(STATIC_IMAGE_ASSETS);
+  const [project, setProject] = useState<InteractiveMapProject>(() => createProjectFromImages(STATIC_IMAGE_ASSETS));
+  const [mode, setMode] = useState<EditorMode>("edit");
+  const [selectedTool, setSelectedTool] = useState<EditorTool>("select");
+  const [selectedSceneId, setSelectedSceneId] = useState(project.startSceneId);
+  const [selectedAnchorId, setSelectedAnchorId] = useState<string | undefined>();
+  const [dirty, setDirty] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | undefined>();
+  const [validationErrors, setValidationErrors] = useState<ValidationIssue[]>([]);
+  const [previewReturnState, setPreviewReturnState] = useState<PreviewReturnState | undefined>();
+  const [previewHistory, setPreviewHistory] = useState<PreviewHistoryEntry[]>([]);
+  const [sceneRailCollapsed, setSceneRailCollapsed] = useState(false);
+  const [panel, setPanel] = useState<PanelState | undefined>();
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | undefined>();
+  const [viewRequest, setViewRequest] = useState<ViewRequest | undefined>();
+  const [currentView, setCurrentView] = useState<ViewState | undefined>();
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadImageAssets().then((loadedImages) => {
+      if (cancelled) {
+        return;
+      }
+
+      setImages(loadedImages);
+      setProject((currentProject) => applyImageAssetsToProject(currentProject, loadedImages));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedScene = useMemo(
+    () => project.scenes.find((scene) => scene.id === selectedSceneId) ?? project.scenes[0],
+    [project.scenes, selectedSceneId]
+  );
+
+  const selectedAnchor = useMemo(
+    () => selectedScene?.anchors.find((anchor) => anchor.id === selectedAnchorId),
+    [selectedAnchorId, selectedScene]
+  );
+
+  const setProjectDirty = useCallback((updater: (current: InteractiveMapProject) => InteractiveMapProject) => {
+  
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '360,760p' src/App.tsx`</summary>
+```
+Chunk ID: 737d2c
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1781
+Output:
+    }
+    setPreviewReturnState(undefined);
+    setPreviewHistory([]);
+    setPanel(undefined);
+  }, [previewReturnState]);
+
+  const handleNewProject = useCallback(() => {
+    if (dirty && !window.confirm("当前项目未保存，创建新项目？")) {
+      return;
+    }
+
+    const nextProject = createProjectFromImages(images);
+    setProject(nextProject);
+    setSelectedSceneId(nextProject.startSceneId);
+    setSelectedAnchorId(undefined);
+    setMode("edit");
+    setPanel(undefined);
+    setDirty(false);
+    setValidationErrors([]);
+  }, [dirty, images]);
+
+  const handleSave = useCallback(() => {
+    const issues = validate(project, images, "draft");
+    setValidationErrors(issues);
+    downloadText("project.json", serializeProject(project));
+    setDirty(false);
+    setLastSavedAt(new Date().toISOString());
+  }, [images, project]);
+
+  const handleExport = useCallback(() => {
+    const issues = updateValidation(project, "complete");
+    if (issues.length > 0) {
+      return;
+    }
+
+    downloadText("project.json", serializeProject(project));
+  }, [project, updateValidation]);
+
+  const handleImportFile = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) {
+        return;
+      }
+
+      const text = await file.text();
+      const parsed = parseProjectJson(text);
+      if (!parsed.project) {
+        setValidationErrors(parsed.issues);
+        return;
+      }
+
+      const restoredProject = applyImageAssetsToProject(parsed.project, images);
+      setProject(restoredProject);
+      setSelectedSceneId(restoredProject.startSceneId);
+      setSelectedAnchorId(undefined);
+      setMode("edit");
+      setPanel(undefined);
+      setDirty(false);
+      setValidationErrors(validate(restoredProject, images, "complete"));
+    },
+    [images]
+  );
+
+  const workspaceClassName = [
+    "workspace",
+    mode === "preview" ? "workspace--preview" : "",
+    sceneRailCollapsed ? "workspace--scene-rail-collapsed" : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div className={mode === "preview" ? "app-shell app-shell--preview" : "app-shell"}>
+      <header className="topbar">
+        <div className="brand-block">
+          <span className="brand-mark" />
+          <div>
+            <h1>Leaflet 图片画布</h1>
+            <p>
+              {project.scenes.length} Scenes · {project.scenes.reduce((total, scene) => total + scene.anchors.length, 0)}{" "}
+              Anchors
+            </p>
+          </div>
+        </div>
+
+        <div className="toolbar" role="toolbar">
+          {mode === "edit" ? (
+            <>
+              <div className="segmented">
+                <button
+                  className={selectedTool === "select" ? "is-active" : ""}
+                  onClick={() => setSelectedTool("select")}
+                  type="button"
+                >
+                  选择
+                </button>
+                <button
+                  className={selectedTool === "anchor" ? "is-active" : ""}
+                  onClick={() => setSelectedTool("anchor")}
+                  type="button"
+                >
+                  锚点/热点
+                </button>
+              </div>
+              <button onClick={handleEnterPreview} type="button">
+                预览
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={handleLeavePreview} type="button">
+                返回编辑
+              </button>
+              <button disabled={previewHistory.length === 0} onClick={handlePreviewBack} type="button">
+                回退
+              </button>
+            </>
+          )}
+          <button onClick={handleNewProject} type="button">
+            新项目
+          </button>
+          <button onClick={handleSave} type="button">
+            保存
+          </button>
+          <button onClick={handleExport} type="button">
+            导出
+          </button>
+          <button onClick={() => importInputRef.current?.click()} type="button">
+            导入
+          </button>
+          <input
+            accept="application/json,.json"
+            className="hidden-input"
+            onChange={handleImportFile}
+            ref={importInputRef}
+            type="file"
+          />
+        </div>
+
+        <div className="status-strip">
+          <span className={dirty ? "status-dot status-dot--dirty" : "status-dot"} />
+          <span>{dirty ? "未保存" : "已保存"}</span>
+          {lastSavedAt ? <time>{new Date(lastSavedAt).toLocaleTimeString()}</time> : null}
+        </div>
+      </header>
+
+      <main className={workspaceClassName}>
+        {mode === "edit" || mode === "preview" ? (
+          <SceneRail
+            collapsed={sceneRailCollapsed}
+            onToggleCollapsed={() => setSceneRailCollapsed((collapsed) => !collapsed
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' src/lib/validation.ts`</summary>
+```
+Chunk ID: 8f71dd
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2136
+Output:
+import { isDocsImagePath, isRuntimeImageUrl } from "./assetResolver";
+import {
+  MAX_ZOOM,
+  MIN_ZOOM,
+  SCHEMA_VERSION,
+  type Anchor,
+  type ImageAsset,
+  type InteractiveMapProject,
+  type Scene,
+  type ValidationIssue,
+  type ViewState
+} from "./types";
+
+export type ValidationMode = "draft" | "complete";
+
+function issue(code: string, path: string, message: string): ValidationIssue {
+  return {
+    code,
+    path,
+    message,
+    severity: "error"
+  };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function validateViewState(
+  value: ViewState | undefined,
+  path: string,
+  image: Scene["image"],
+  issues: ValidationIssue[]
+) {
+  if (!value) {
+    return;
+  }
+
+  if (value.x < 0 || value.x > image.width || value.y < 0 || value.y > image.height) {
+    issues.push(issue("view.out_of_bounds", path, "视角坐标必须在图片范围内"));
+  }
+
+  if (value.zoom < MIN_ZOOM || value.zoom > MAX_ZOOM) {
+    issues.push(issue("view.zoom_out_of_range", path, "视角 zoom 必须在允许范围内"));
+  }
+}
+
+function validateAnchorBounds(anchor: Anchor, scene: Scene, path: string, issues: ValidationIssue[]) {
+  if (anchor.x < 0 || anchor.x > scene.image.width || anchor.y < 0 || anchor.y > scene.image.height) {
+    issues.push(issue("anchor.out_of_bounds", path, "锚点坐标必须在图片范围内"));
+  }
+
+  if (anchor.zoom !== undefined && (anchor.zoom < MIN_ZOOM || anchor.zoom > MAX_ZOOM)) {
+    issues.push(issue("anchor.zoom_out_of_range", path, "锚点 zoom 必须在允许范围内"));
+  }
+
+  if (
+    anchor.visibleMinZoom !== undefined &&
+    (anchor.visibleMinZoom < MIN_ZOOM || anchor.visibleMinZoom > MAX_ZOOM)
+  ) {
+    issues.push(issue("anchor.visible_min_zoom_out_of_range", path, "最小可见 zoom 必须在允许范围内"));
+  }
+
+  if (
+    anchor.visibleMaxZoom !== undefined &&
+    (anchor.visibleMaxZoom < MIN_ZOOM || anchor.visibleMaxZoom > MAX_ZOOM)
+  ) {
+    issues.push(issue("anchor.visible_max_zoom_out_of_range", path, "最大可见 zoom 必须在允许范围内"));
+  }
+
+  if (
+    anchor.visibleMinZoom !== undefined &&
+    anchor.visibleMaxZoom !== undefined &&
+    anchor.visibleMinZoom > anchor.visibleMaxZoom
+  ) {
+    issues.push(issue("anchor.visible_zoom_invalid", path, "最小可见 zoom 不能大于最大可见 zoom"));
+  }
+
+  if (!anchor.region) {
+    return;
+  }
+
+  if (
+    !isFiniteNumber(anchor.region.x) ||
+    !isFiniteNumber(anchor.region.y) ||
+    !isFiniteNumber(anchor.region.width) ||
+    !isFiniteNumber(anchor.region.height)
+  ) {
+    issues.push(issue("hotspot.invalid_region", `${path}.region`, "热点区域必须包含数字 x/y/width/height"));
+    return;
+  }
+
+  if (anchor.region.width <= 0 || anchor.region.height <= 0) {
+    issues.push(issue("hotspot.invalid_size", `${path}.region`, "热点区域宽高必须大于 0"));
+  }
+
+  if (
+    anchor.region.x < 0 ||
+    anchor.region.y < 0 ||
+    anchor.region.x + anchor.region.width > scene.image.width ||
+    anchor.region.y + anchor.region.height > scene.image.height
+  ) {
+    issues.push(issue("hotspot.out_of_bounds", `${path}.region`, "热点区域必须在图片范围内"));
+  }
+}
+
+function validateAction(
+  anchor: Anchor,
+  project: InteractiveMapProject,
+  sceneById: Map<string, Scene>,
+  path: string,
+  issues: ValidationIssue[]
+) {
+  const action = anchor.action;
+
+  if (action.type === "panel") {
+    if (!action.content.title.trim()) {
+      issues.push(issue("panel.title_required", `${path}.action.content.title`, "panel action 需要标题"));
+    }
+    return;
+  }
+
+  if (action.type === "url") {
+    const url = action.url.trim();
+    if (!url) {
+      issues.push(issue("url.empty", `${path}.action.url`, "url action 不能为空"));
+      return;
+    }
+
+    if (/^javascript:/i.test(url)) {
+      issues.push(issue("url.invalid_protocol", `${path}.action.url`, "url action 不允许 javascript 协议"));
+    }
+    return;
+  }
+
+  const targetScene = sceneById.get(action.targetSceneId);
+  if (!targetScene) {
+    issues.push(issue("scene_action.invalid_target", `${path}.action.targetSceneId`, "scene action 目标 Scene 不存在"));
+    return;
+  }
+
+  if (action.focusAnchorId) {
+    const focusAnchor = targetScene.anchors.find((targetAnchor) => targetAnchor.id === action.focusAnchorId);
+    if (!focusAnchor) {
+      issues.push(
+        issue("scene_action.invalid_focus_anchor", `${path}.action.focusAnchorId`, "focusAnchorId 必须属于目标 Scene")
+      );
+    }
+  }
+}
+
+export function validateProject(
+  project: InteractiveMapProject,
+  images: ImageAsset[],
+  mode: ValidationMode
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const imageByPath = new Map(images.map((image) => [ima
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' src/lib/actionRunner.ts`</summary>
+```
+Chunk ID: f3d32b
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 445
+Output:
+import type { Anchor, AnchorAction, InteractiveMapProject, PanelAction, SceneAction, UrlAction } from "./types";
+
+export type PanelActionEffect = {
+  type: "panel";
+  anchor: Anchor;
+  content: PanelAction["content"];
+};
+
+export type SceneActionEffect = {
+  type: "scene";
+  targetSceneId: string;
+  focusAnchorId?: string;
+};
+
+export type UrlActionEffect = {
+  type: "url";
+  url: string;
+  target: "_self" | "_blank";
+};
+
+export type ActionEffect = PanelActionEffect | SceneActionEffect | UrlActionEffect;
+
+export function isExternalUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
+export function getUrlOpenTarget(action: UrlAction): "_self" | "_blank" {
+  if (isExternalUrl(action.url)) {
+    return "_blank";
+  }
+
+  return action.openInNewTab ? "_blank" : "_self";
+}
+
+export function resolveActionEffect(
+  action: AnchorAction,
+  anchor: Anchor,
+  project: InteractiveMapProject
+): ActionEffect | undefined {
+  if (action.type === "panel") {
+    return {
+      type: "panel",
+      anchor,
+      content: action.content
+    };
+  }
+
+  if (action.type === "scene") {
+    return resolveSceneEffect(action, project);
+  }
+
+  return {
+    type: "url",
+    url: action.url,
+    target: getUrlOpenTarget(action)
+  };
+}
+
+function resolveSceneEffect(action: SceneAction, project: InteractiveMapProject): SceneActionEffect | undefined {
+  const targetScene = project.scenes.find((scene) => scene.id === action.targetSceneId);
+  if (!targetScene) {
+    return undefined;
+  }
+
+  const focusAnchorExists = action.focusAnchorId
+    ? targetScene.anchors.some((anchor) => anchor.id === action.focusAnchorId)
+    : false;
+
+  return {
+    type: "scene",
+    targetSceneId: action.targetSceneId,
+    focusAnchorId: focusAnchorExists ? action.focusAnchorId : undefined
+  };
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' src/lib/project.test.ts`</summary>
+```
+Chunk ID: 17d2cf
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1488
+Output:
+import { describe, expect, it } from "vitest";
+
+import { getUrlOpenTarget } from "./actionRunner";
+import { imagePointToLatLng, latLngToImagePoint } from "./coordinates";
+import { STATIC_IMAGE_ASSETS } from "./imageManifest";
+import { applyDemoAnchors, createHotspotAnchor, createProjectFromImages } from "./project";
+import { parseProjectJson, serializeProject, validateProject } from "./validation";
+import type { InteractiveMapProject, UrlAction } from "./types";
+
+function cloneProject(project: InteractiveMapProject): InteractiveMapProject {
+  return structuredClone(project) as InteractiveMapProject;
+}
+
+function completeProject(): InteractiveMapProject {
+  return applyDemoAnchors(createProjectFromImages(STATIC_IMAGE_ASSETS, "2026-05-08T00:00:00.000Z"));
+}
+
+function issueCodes(project: InteractiveMapProject): Set<string> {
+  return new Set(validateProject(project, STATIC_IMAGE_ASSETS, "complete").map((issue) => issue.code));
+}
+
+describe("leaflet image canvas project", () => {
+  it("creates one Scene per docs/img image and keeps relative image paths", () => {
+    const project = createProjectFromImages(STATIC_IMAGE_ASSETS, "2026-05-08T00:00:00.000Z");
+
+    expect(project.scenes).toHaveLength(8);
+    expect(project.startSceneId).toBe("scene-01");
+    expect(project.scenes.map((scene) => scene.image.url)).toEqual(STATIC_IMAGE_ASSETS.map((image) => image.path));
+    expect(project.scenes.every((scene) => scene.image.url.startsWith("docs/img/"))).toBe(true);
+  });
+
+  it("creates demo anchors that pass full validation and chain Scene actions", () => {
+    const project = completeProject();
+    const issues = validateProject(project, STATIC_IMAGE_ASSETS, "complete");
+
+    expect(issues).toEqual([]);
+    expect(project.scenes.every((scene) => scene.anchors.length === 5)).toBe(true);
+
+    const sceneActions = project.scenes.map((scene) => scene.anchors.find((anchor) => anchor.action.type === "scene"));
+    expect(sceneActions).toHaveLength(8);
+    expect(sceneActions[0]?.action).toMatchObject({ type: "scene", targetSceneId: "scene-02" });
+    expect(sceneActions[7]?.action).toMatchObject({ type: "scene", targetSceneId: "scene-01" });
+  });
+
+  it("does not require every Scene to contain five anchors", () => {
+    const project = createProjectFromImages(STATIC_IMAGE_ASSETS, "2026-05-08T00:00:00.000Z");
+
+    expect(validateProject(project, STATIC_IMAGE_ASSETS, "complete")).toEqual([]);
+  });
+
+  it("stores and validates rectangular hotspot regions", () => {
+    const project = createProjectFromImages(STATIC_IMAGE_ASSETS, "2026-05-08T00:00:00.000Z");
+    const scene = project.scenes[0];
+    const hotspot = createHotspotAnchor(scene, { x: 100, y: 120, width: 240, height: 160 }, "scene-02");
+    project.scenes[0].anchors.push(hotspot);
+
+    expect(hotspot).toMatchObject({
+      x: 220,
+      y: 200,
+      region: { x: 100, y: 120, width: 240, height: 160 },
+      action: { type: "scene", targetSceneId: "scene-02" }
+    });
+    expect(validateProject(project, STATIC_IMAGE_ASSETS, "complete")).toEqual([]);
+
+    const broken = cloneProject(project);
+    broken.scenes[0].anchors[0].region = {
+      x: broken.scenes[0].image.width - 10,
+      y: 0,
+      width: 20,
+      height: 20
+    };
+    expect(issueCodes(broken)).toContain("hotspot.out_of_bounds");
+  });
+
+  it("converts between image pixel coordinates and Leaflet coordinates", () => {
+    expect(imagePointToLatLng({ x: 123, y: 456 })).toEqual([456, 123]);
+    expect(latLngToImagePoint({ lat: 456.4, lng: 122.6 })).toEqual({ x: 123, y: 456 });
+  });
+
+  it("keeps project.json free of image binaries and runtime image URLs", () => {
+    const project = completeProject();
+    const json = serializeProject(project);
+    const parsed = parseProjectJson(json);
+
+    expect(parsed.issues).toEqual([]);
+    expect(parsed.project?.scenes[0]?.image.url).toBe(STATIC_IMAGE_ASSETS[0]?.path);
+    expect(json).not.toContain("data:image");
+    expect(json).not.toContain("/assets/docs-img");
+  });
+
+  it("reports complete validation errors for broken project data", () => {
+    const project = completeProject();
+
+    const emptyUrl = cloneProject(project);
+    emptyUrl.scenes[0].anchors[0].action = { type: "url", url: "", openInNewTab: true };
+    expect(issueCodes(emptyUrl)).toContain("url.empty");
+
+    const outOfBounds = cloneProject(project);
+    outOfBounds.scenes[0].anchors[0].x = outOfBounds.scenes[0].image.width + 1;
+    expect(issueCodes(outOfBounds)).toContain("anchor.out_of_bounds");
+
+    const duplicateScene = cloneProject(project);
+    duplicateScene.scenes[1].id = duplicateScene.scenes[0].id;
+    expect(issueCodes(duplicateScene)).toContain("scene.duplicate_id");
+
+    const invalidSceneRef = cloneProject(project);
+    invalidSceneRef.scenes[0].anchors[1].action = { type: "scene", targetSceneId: "missing-scene" };
+    expect(issueCodes(invalidSceneRef)).toContain("scene_action.inva
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:12:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,260p' src/styles.css`</summary>
+```
+Chunk ID: 56ee70
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1054
+Output:
+:root {
+  color: #20231f;
+  background: #f4f6f2;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  line-height: 1.4;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #f4f6f2;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  border: 1px solid #cfd8cb;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #20231f;
+  cursor: pointer;
+  min-height: 34px;
+  padding: 0 12px;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+
+button:hover {
+  border-color: #1f7a62;
+  color: #135d4a;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  border: 1px solid #cfd8cb;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #20231f;
+  min-height: 34px;
+  padding: 7px 9px;
+}
+
+textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.app-shell {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.topbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 330px) 1fr auto;
+  align-items: center;
+  gap: 16px;
+  height: 64px;
+  padding: 0 18px;
+  border-bottom: 1px solid #dce3d8;
+  background: rgba(250, 251, 248, 0.94);
+  backdrop-filter: blur(14px);
+}
+
+.brand-block {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 7px;
+  background:
+    linear-gradient(135deg, #1f7a62 0 48%, transparent 48%),
+    linear-gradient(315deg, #2d5f9a 0 50%, #ffffff 50%);
+  border: 1px solid #b9c8b3;
+}
+
+.brand-block h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.brand-block p {
+  margin: 2px 0 0;
+  color: #687064;
+  font-size: 12px;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid #cfd8cb;
+  border-radius: 7px;
+  background: #edf2eb;
+  padding: 2px;
+}
+
+.segmented button {
+  border: 0;
+  background: transparent;
+  min-height: 30px;
+}
+
+.segmented button.is-active,
+.toolbar > button:first-of-type,
+.app-shell--preview .toolbar button {
+  background: #1f7a62;
+  color: #ffffff;
+  border-color: #1f7a62;
+}
+
+.status-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #687064;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #1f7a62;
+}
+
+.status-dot--dirty {
+  background: #a93b32;
+}
+
+.hidden-input {
+  display: none;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 360px;
+  height: calc(100vh - 64px);
+  min-height: 0;
+}
+
+.workspace--scene-rail-collapsed {
+  grid-template-columns: 44px minmax(0, 1fr) 360px;
+}
+
+.workspace--preview {
+  grid-template-columns: 280px minmax(0, 1fr);
+}
+
+.workspace--preview.workspace--scene-rail-collapsed {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.scene-rail,
+.inspector {
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid #dce3d8;
+  background: #fbfcf8;
+}
+
+.inspector {
+  border-right: 0;
+  border-left: 1px solid #dce3d8;
+  overflow-y: auto;
+  position: relative;
+  z-index: 700;
+}
+
+.panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid #dce3d8;
+  color: #687064;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.panel-heading strong {
+  color: #20231f;
+}
+
+.scene-rail--collapsed .panel-heading {
+  justify-content: center;
+  padding: 0;
+}
+
+.scene-rail__toggle {
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.scene-rail__toggle:hover {
+  background: #edf7f3;
+  border-color: #b9c8b3;
+}
+
+.scene-list {
+  height: calc(100% - 44px);
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.scene-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  width: 100%;
+  gap: 10px;
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:13:07Z)**_
+
+我开始实现导出模块。这个模块会提供 `buildExportedProject`、`safeSerializeJsonForHtml`、`createStandaloneHtml`、`exportStandaloneHtml` 等可测试入口，App 只负责调用和展示状态。
+
+_**Agent (gpt-5.5 2026-05-09 02:14:12Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `src/lib/htmlExport.ts`**
+
+```diff
++import { resolveImageUrl } from "./assetResolver";
++import type { InteractiveMapProject } from "./types";
++
++export const STANDALONE_HTML_FILENAME = "interactive-map.html";
++export const LEAFLET_CSS_CDN = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
++export const LEAFLET_JS_CDN = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
++
++export type ImageDataUrlReader = (imageUrl: string) => Promise<string>;
++
++export type StandaloneHtmlExportOptions = {
++  readImageDataUrl?: ImageDataUrlReader;
++};
++
++export async function readBlobAsDataUrl(blob: Blob): Promise<string> {
++  return new Promise((resolve, reject) => {
++    const reader = new FileReader();
++    reader.addEventListener("load", () => {
++      if (typeof reader.result === "string") {
++        resolve(reader.result);
++        return;
++      }
++      reject(new Error("图片转换结果不是 data URL"));
++    });
++    reader.addEventListener("error", () => reject(new Error("图片 Blob 转 data URL 失败")));
++    reader.readAsDataURL(blob);
++  });
++}
++
++export async function fetchImageAsDataUrl(imageUrl: string): Promise<string> {
++  const runtimeUrl = resolveImageUrl(imageUrl);
++  const response = await fetch(runtimeUrl);
++  if (!response.ok) {
++    throw new Error(`图片读取失败: ${imageUrl}`);
++  }
++
++  return readBlobAsDataUrl(await response.blob());
++}
++
++export async function buildExportedProject(
++  project: InteractiveMapProject,
++  readImageDataUrl: ImageDataUrlReader = fetchImageAsDataUrl
++): Promise<InteractiveMapProject> {
++  const imageUrlBySource = new Map<string, string>();
++  const sourceUrls = Array.from(new Set(project.scenes.map((scene) => scene.image.url)));
++
++  for (const sourceUrl of sourceUrls) {
++    imageUrlBySource.set(sourceUrl, await readImageDataUrl(sourceUrl));
++  }
++
++  return {
++    ...structuredClone(project),
++    scenes: project.scenes.map((scene) => ({
++      ...scene,
++      image: {
++        ...scene.image,
++        url: imageUrlBySource.get(scene.image.url) ?? scene.image.url
++      },
++      anchors: scene.anchors.map((anchor) => ({ ...anchor }))
++    }))
++  };
++}
++
++export function safeSerializeJsonForHtml(value: unknown): string {
++  return JSON.stringify(value)
++    .replace(/</g, "\\u003C")
++    .replace(/>/g, "\\u003E")
++    .replace(/&/g, "\\u0026")
++    .replace(/\u2028/g, "\\u2028")
++    .replace(/\u2029/g, "\\u2029");
++}
++
++export async function exportStandaloneHtml(
++  project: InteractiveMapProject,
++  options: StandaloneHtmlExportOptions = {}
++): Promise<string> {
++  const exportedProject = await buildExportedProject(project, options.readImageDataUrl);
++  return createStandaloneHtml(exportedProject);
++}
++
++export function downloadHtml(filename: string, html: string) {
++  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
++  const url = URL.createObjectURL(blob);
++  const link = document.createElement("a");
++  link.href = url;
++  link.download = filename;
++  document.body.append(link);
++  link.click();
++  link.remove();
++  URL.revokeObjectURL(url);
++}
++
++export function createStandaloneHtml(project: InteractiveMapProject): string {
++  const serializedProject = safeSerializeJsonForHtml(project);
++
++  return `<!doctype html>
++<html lang="zh-CN">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <title>${escapeHtml(project.title || "Interactive Image Map")}</title>
++  <link rel="stylesheet" href="${LEAFLET_CSS_CDN}" onerror="window.__leafletLoadError=true">
++  <style>
++${standaloneViewerCss()}
++  </style>
++</head>
++<body>
++  <div class="viewer-shell">
++    <header class="viewer-topbar">
++      <div class="viewer-title">
++        <strong id="project-title"></strong>
++        <span id="project-meta"></span>
++      </div>
++      <div class="viewer-current">
++        <span id="current-scene-name"></span>
++        <button id="back-button" type="button" disabled>回退</button>
++      </div>
++    </header>
++    <main class="viewer-workspace">
++      <aside class="scene-list" id="scene-list" aria-label="Scene 列表"></aside>
++      <section class="map-panel">
++        <div id="map" class="map"></div>
++        <div id="error-message" class="error-message" hidden></div>
++      </section>
++    </main>
++  </div>
++  <script id="project-data" type="application/json">${serializedProject}</script>
++  <script src="${LEAFLET_JS_CDN}" onerror="window.__leafletLoadError=true"></script>
++  <script>
++${standaloneViewerRuntime()}
++  </script>
++</body>
++</html>
++`;
++}
++
++function escapeHtml(value: string): string {
++  return value
++    .replace(/&/g, "&amp;")
++    .replace(/</g, "&lt;")
++    .replace(/>/g, "&gt;")
++    .replace(/"/g, "&quot;");
++}
++
++function standaloneViewerCss(): string {
++  return `
++:root {
++  color: #20231f;
++  background: #f4f6f2;
++  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
++}
++
++* {
++  box-sizing: border-box;
++}
++
++body {
++  margin: 0;
++  min-width: 320px;
++  min-height: 100vh;
++  background: #f4f6f2;
++}
++
++button {
++  min-height: 34px;
++  border: 1px solid #cfd8cb;
++  border-radius: 6px;
++  background: #fff;
++  color: #20231f;
++  cursor: pointer;
++  padding: 0 12px;
++}
++
++button:disabled {
++  cursor: not-allowed;
++  opacity: 0.45;
++}
++
++.viewer-shell {
++  height: 100vh;
++  overflow: hidden;
++}
++
++.viewer-topbar {
++  display: flex;
++  justify-content: space-between;
++  align-items: center;
++  gap: 16px;
++  height: 58px;
++  padding: 0 16px;
++  border-bottom: 1px solid #dce3d8;
++  background: #fbfcf8;
++}
++
++.viewer-title,
++.viewer-current {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  min-width: 0;
++}
++
++.viewer-title strong,
++.viewer-current span {
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.viewer-title span {
++  color: #687064;
++  font-size: 13px;
++}
++
++.viewer-workspace {
++  display: grid;
++  grid-template-columns: 260px minmax(0, 1fr);
++  height: calc(100vh - 58px);
++}
++
++.scene-list {
++  overflow-y: auto;
++  border-right: 1px solid #dce3d8;
++  background: #fbfcf8;
++  padding: 8px;
++}
++
++.scene-item {
++  display: block;
++  width: 100%;
++  min-height: 42px;
++  margin-bottom: 6px;
++  text-align: left;
++}
++
++.scene-item.is-active {
++  border-color: #1f7a62;
++  background: #edf7f3;
++  color: #135d4a;
++}
++
++.map-panel {
++  position: relative;
++  min-width: 0;
++  min-height: 0;
++}
++
++.map {
++  width: 100%;
++  height: 100%;
++  background: #e8eee4;
++}
++
++.error-message {
++  position: absolute;
++  top: 16px;
++  left: 16px;
++  z-index: 1000;
++  max-width: min(520px, calc(100% - 32px));
++  border: 1px solid #d89d95;
++  border-radius: 6px;
++  background: #fff8f6;
++  color: #7d2c25;
++  padding: 10px 12px;
++}
++
++.hotspot-region {
++  cursor: pointer;
++}
++
++@media (max-width: 720px) {
++  .viewer-workspace {
++    grid-template-columns: 1fr;
++    grid-template-rows: 150px minmax(0, 1fr);
++  }
++
++  .scene-list {
++    border-right: 0;
++    border-bottom: 1px solid #dce3d8;
++  }
++}
++`;
++}
++
++function standaloneViewerRuntime(): string {
++  return `
++(function () {
++  const projectEl = document.getElementById("project-data");
++  const titleEl = document.getElementById("project-title");
++  const metaEl = document.getElementById("project-meta");
++  const currentSceneNameEl = document.getElementById("current-scene-name");
++  const sceneListEl = document.getElementById("scene-list");
++  const backButton = document.getElementById("back-button");
++  const errorEl = document.getElementById("error-message");
++
++  function showError(message) {
++    errorEl.hidden = false;
++    errorEl.textContent = message;
++  }
++
++  function clearError() {
++    errorEl.hidden = true;
++    errorEl.textContent = "";
++  }
++
++  if (window.__leafletLoadError || !window.L) {
++    showError("Leaflet 加载失败，请确认当前浏览器可以访问 CDN。");
++    return;
++  }
++
++  const project = JSON.parse(projectEl.textContent || "{}");
++  const scenes = Array.isArray(project.scenes) ? project.scenes : [];
++  const sceneById = new Map(scenes.map((scene) => [scene.id, scene]));
++  const history = [];
++  let currentSceneId = sceneById.has(project.startSceneId) ? project.startSceneId : scenes[0]?.id;
++  let imageLayer = null;
++  let hotspotLayer = null;
++
++  titleEl.textContent = project.title || "Interactive Image Map";
++  metaEl.textContent = scenes.length + " Scenes";
++
++  const map = L.map("map", {
++    crs: L.CRS.Simple,
++    minZoom: -4,
++    maxZoom: 4,
++    zoomControl: true,
++    doubleClickZoom: true,
++    attributionControl: false
++  });
++
++  function currentView() {
++    const center = map.getCenter();
++    return { x: center.lng, y: center.lat, zoom: map.getZoom() };
++  }
++
++  function setView(view) {
++    map.setView([view.y, view.x], view.zoom);
++  }
++
++  function boundsFor(scene) {
++    return [[0, 0], [scene.image.height, scene.image.width]];
++  }
++
++  function renderSceneList() {
++    sceneListEl.replaceChildren();
++    scenes.forEach((scene) => {
++      const button = document.createElement("button");
++      button.type = "button";
++      button.className = scene.id === currentSceneId ? "scene-item is-active" : "scene-item";
++      button.textContent = scene.name;
++      button.addEventListener("click", () => {
++        if (scene.id === currentSceneId) return;
++        history.push({ sceneId: currentSceneId, view: currentView() });
++        loadScene(scene.id, { fit: true });
++      });
++      sceneListEl.append(button);
++    });
++  }
++
++  function renderHotspots(scene) {
++    if (hotspotLayer) {
++      hotspotLayer.remove();
++    }
++    hotspotLayer = L.layerGroup().addTo(map);
++
++    scene.anchors.forEach((anchor) => {
++      if (!anchor.region) return;
++      const region = anchor.region;
++      const rect = L.rectangle(
++        [[region.y, region.x], [region.y + region.height, region.x + region.width]],
++        {
++          className: "hotspot-region",
++          color: anchor.style?.color || "#1f7a62",
++          weight: 2,
++          opacity: 0,
++          fillOpacity: 0
++        }
++      );
++
++      rect.on("mouseover", () => {
++        rect.setStyle({ opacity: 0.95, fillOpacity: 0.12 });
++      });
++      rect.on("mouseout", () => {
++        rect.setStyle({ opacity: 0, fillOpacity: 0 });
++      });
++      rect.on("click", () => {
++        const action = anchor.action;
++        if (!action || action.type !== "scene") return;
++        const targetScene = sceneById.get(action.targetSceneId);
++        if (!targetScene) {
++          showError("目标 Scene 不存在: " + action.targetSceneId);
++          return;
++        }
++        clearError();
++        history.push({ sceneId: currentSceneId, view: currentView() });
++        loadScene(action.targetSceneId, { focusAnchorId: action.focusAnchorId, fit: !action.focusAnchorId });
++      });
++
++      rect.addTo(hotspotLayer);
++    });
++  }
++
++  function focusAnchor(scene, anchorId) {
++    const anchor = scene.anchors.find((candidate) => candidate.id === anchorId);
++    if (!anchor) {
++      map.fitBounds(boundsFor(scene));
++      return;
++    }
++    map.setView([anchor.y, anchor.x], anchor.zoom ?? map.getZoom());
++  }
++
++  function loadScene(sceneId, options) {
++    const scene = sceneById.get(sceneId);
++    if (!scene) {
++      showError("Scene 不存在: " + sceneId);
++      return;
++    }
++
++    currentSceneId = scene.id;
++    clearError();
++
++    if (imageLayer) {
++      imageLayer.remove();
++    }
++
++    const bounds = boundsFor(scene);
++    imageLayer = L.imageOverlay(scene.image.url, bounds).addTo(map);
++    map.setMaxBounds(bounds);
++
++    if (options?.view) {
++      setView(options.view);
++    } else if (options?.focusAnchorId) {
++      focusAnchor(scene, options.focusAnchorId);
++    } else if (options?.fit !== false) {
++      map.fitBounds(bounds);
++    }
++
++    renderHotspots(scene);
++    renderSceneList();
++    currentSceneNameEl.textContent = scene.name;
++    backButton.disabled = history.length === 0;
++  }
++
++  backButton.addEventListener("click", () => {
++    const previous = history.pop();
++    if (!previous) return;
++    loadScene(previous.sceneId, { view: previous.view });
++  });
++
++  if (!currentSceneId) {
++    showError("导出项目中没有可显示的 Scene。");
++    return;
++  }
++
++  loadScene(currentSceneId, { fit: true });
++})();
++`;
++}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:14:19Z)**_
+
+Working on tasks 3.1-3.5: 现在把导出模块接入预览页工具栏，增加生成中状态和错误展示。导出前会复用完整校验，失败不会改项目状态。
+
+_**Agent (gpt-5.5 2026-05-09 02:14:32Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/App.tsx`**
+
+```diff
+@@
+ import { resolveActionEffect } from "./lib/actionRunner";
+ import { loadImageAssets } from "./lib/assets";
+ import type { ImagePoint } from "./lib/coordinates";
++import { downloadHtml, exportStandaloneHtml, STANDALONE_HTML_FILENAME } from "./lib/htmlExport";
+ import { STATIC_IMAGE_ASSETS } from "./lib/imageManifest";
+@@
+   const [focusRequest, setFocusRequest] = useState<FocusRequest | undefined>();
+   const [viewRequest, setViewRequest] = useState<ViewRequest | undefined>();
+   const [currentView, setCurrentView] = useState<ViewState | undefined>();
++  const [htmlExporting, setHtmlExporting] = useState(false);
++  const [htmlExportError, setHtmlExportError] = useState<string | undefined>();
+   const importInputRef = useRef<HTMLInputElement | null>(null);
+@@
+   const handleExport = useCallback(() => {
+     const issues = updateValidation(project, "complete");
+     if (issues.length > 0) {
+       return;
+     }
+ 
+     downloadText("project.json", serializeProject(project));
+   }, [project, updateValidation]);
++
++  const handleExportHtml = useCallback(async () => {
++    if (htmlExporting) {
++      return;
++    }
++
++    setHtmlExportError(undefined);
++    const issues = updateValidation(project, "complete");
++    if (issues.length > 0) {
++      setHtmlExportError("当前项目存在校验错误，无法导出 HTML。");
++      return;
++    }
++
++    setHtmlExporting(true);
++    try {
++      const html = await exportStandaloneHtml(project);
++      downloadHtml(STANDALONE_HTML_FILENAME, html);
++    } catch (error) {
++      setHtmlExportError(error instanceof Error ? error.message : "HTML 导出失败");
++    } finally {
++      setHtmlExporting(false);
++    }
++  }, [htmlExporting, project, updateValidation]);
+@@
+           ) : (
+             <>
+               <button onClick={handleLeavePreview} type="button">
+                 返回编辑
+               </button>
+               <button disabled={previewHistory.length === 0} onClick={handlePreviewBack} type="button">
+                 回退
+               </button>
++              <button disabled={htmlExporting} onClick={handleExportHtml} type="button">
++                {htmlExporting ? "生成 HTML..." : "导出 HTML"}
++              </button>
+             </>
+           )}
+@@
+             <span>
+               {selectedScene ? `${selectedScene.image.width}×${selectedScene.image.height}` : "-"} ·{" "}
+               {selectedScene?.anchors.length ?? 0} 锚点
+             </span>
+           </div>
++          {htmlExportError ? <div className="canvas-alert">{htmlExportError}</div> : null}
++          {mode === "preview" && validationErrors.length > 0 ? (
++            <div className="canvas-alert">
++              {validationErrors.length} 个校验错误：{validationErrors[0]?.message}
++            </div>
++          ) : null}
+           <LeafletCanvas
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:14:39Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `rg -n "canvas-head|canvas-region|detail-panel" src/styles.css`</summary>
+```
+Chunk ID: 89ebe6
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 53
+Output:
+303:.canvas-region {
+313:.canvas-head {
+325:.canvas-head div {
+332:.canvas-head strong {
+540:.detail-panel {
+553:.detail-panel button {
+562:.detail-panel strong {
+568:.detail-panel p {
+573:.detail-panel img {
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:14:42Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '292,352p' src/styles.css`</summary>
+```
+Chunk ID: 282080
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 246
+Output:
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene-row__meta {
+  display: block;
+  color: #687064;
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.canvas-region {
+  position: relative;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  background: #e9eee5;
+}
+
+.canvas-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  padding: 0 14px;
+  border-bottom: 1px solid #dce3d8;
+  background: #f8faf5;
+  color: #687064;
+  font-size: 12px;
+}
+
+.canvas-head div {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  gap: 10px;
+}
+
+.canvas-head strong {
+  overflow: hidden;
+  color: #20231f;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leaflet-canvas {
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  background: #dce3d8;
+}
+
+.leaflet-container {
+  background: #dce3d8;
+  outline: none;
+}
+
+.leaflet-canvas--pan-enabled .leaflet-container {
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:14:49Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/styles.css`**
+
+```diff
+@@
+ .canvas-head strong {
+   overflow: hidden;
+   color: #20231f;
+   font-size: 14px;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+ }
++
++.canvas-alert {
++  position: absolute;
++  top: 54px;
++  left: 14px;
++  z-index: 800;
++  max-width: min(560px, calc(100% - 28px));
++  border: 1px solid #d89d95;
++  border-radius: 6px;
++  background: #fff8f6;
++  color: #7d2c25;
++  font-size: 12px;
++  padding: 8px 10px;
++  box-shadow: 0 10px 24px rgba(52, 39, 31, 0.12);
++}
+ 
+ .leaflet-canvas {
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:14:54Z)**_
+
+导出模块和 UI 接入已完成第一版。我会先跑类型检查，尽早抓 TypeScript 或 JSX 问题，再补单元测试和任务勾选。
+
+_**Agent (gpt-5.5 2026-05-09 02:14:55Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run typecheck`</summary>
+```
+Chunk ID: 4033a7
+Wall time: 1.0018 seconds
+Process running with session ID 87160
+Original token count: 12
+Output:
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:00Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: d08efb
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:07Z)**_
+
+Working on tasks 4.1-4.4: 我会新增导出模块的单元测试，覆盖 data URL 替换、HTML 安全序列化、读取失败、以及生成的 HTML 包含 Viewer/CDN/图片数据。
+
+_**Agent (gpt-5.5 2026-05-09 02:15:22Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `src/lib/htmlExport.test.ts`**
+
+```diff
++import { describe, expect, it } from "vitest";
++
++import {
++  buildExportedProject,
++  createStandaloneHtml,
++  exportStandaloneHtml,
++  LEAFLET_CSS_CDN,
++  LEAFLET_JS_CDN,
++  safeSerializeJsonForHtml
++} from "./htmlExport";
++import { STATIC_IMAGE_ASSETS } from "./imageManifest";
++import { applyDemoAnchors, createProjectFromImages } from "./project";
++import type { InteractiveMapProject } from "./types";
++
++function completeProject(): InteractiveMapProject {
++  return applyDemoAnchors(createProjectFromImages(STATIC_IMAGE_ASSETS, "2026-05-08T00:00:00.000Z"));
++}
++
++describe("standalone HTML export", () => {
++  it("builds an exported project with data URL images without mutating the source project", async () => {
++    const project = completeProject();
++    const originalFirstImageUrl = project.scenes[0].image.url;
++    const exportedProject = await buildExportedProject(project, async (imageUrl) => {
++      return `data:image/png;base64,${btoa(imageUrl)}`;
++    });
++
++    expect(exportedProject).not.toBe(project);
++    expect(exportedProject.scenes[0].image.url).toMatch(/^data:image\/png;base64,/);
++    expect(project.scenes[0].image.url).toBe(originalFirstImageUrl);
++    expect(exportedProject.scenes.map((scene) => scene.image.url)).not.toEqual(
++      project.scenes.map((scene) => scene.image.url)
++    );
++  });
++
++  it("safely serializes JSON for inline HTML script data", () => {
++    const serialized = safeSerializeJsonForHtml({
++      title: "</script><img src=x onerror=alert(1)>",
++      ampersand: "&"
++    });
++
++    expect(serialized).not.toContain("</script>");
++    expect(serialized).not.toContain("<img");
++    expect(serialized).toContain("\\u003C/script\\u003E");
++    expect(serialized).toContain("\\u0026");
++    expect(JSON.parse(serialized).title).toBe("</script><img src=x onerror=alert(1)>");
++  });
++
++  it("rejects image read failures without mutating the source project", async () => {
++    const project = completeProject();
++    const before = JSON.stringify(project);
++
++    await expect(
++      exportStandaloneHtml(project, {
++        readImageDataUrl: async () => {
++          throw new Error("图片读取失败");
++        }
++      })
++    ).rejects.toThrow("图片读取失败");
++
++    expect(JSON.stringify(project)).toBe(before);
++  });
++
++  it("generates HTML with Leaflet CDN, viewer runtime, top bar, and data URL images", async () => {
++    const project = completeProject();
++    const exportedProject = await buildExportedProject(project, async () => "data:image/png;base64,ZmFrZQ==");
++    const html = createStandaloneHtml(exportedProject);
++
++    expect(html).toContain(LEAFLET_CSS_CDN);
++    expect(html).toContain(LEAFLET_JS_CDN);
++    expect(html).toContain("viewer-topbar");
++    expect(html).toContain("scene-list");
++    expect(html).toContain("Leaflet 加载失败");
++    expect(html).toContain("data:image/png;base64,ZmFrZQ==");
++    expect(html).not.toContain("/assets/docs-img");
++    expect(html).not.toContain("docs/img/");
++  });
++});
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:31Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm test`</summary>
+```
+Chunk ID: f492dc
+Wall time: 0.5774 seconds
+Process exited with code 1
+Original token count: 296
+Output:
+
+> imghotpod@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.5 /Users/logo/self_repo/imghotpod
+
+ ❯ src/lib/htmlExport.test.ts (4 tests | 1 failed) 8ms
+     × builds an exported project with data URL images without mutating the source project 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/htmlExport.test.ts > standalone HTML export > builds an exported project with data URL images without mutating the source project
+InvalidCharacterError: Invalid character
+ ❯ src/lib/htmlExport.test.ts:24:39
+     22|     const originalFirstImageUrl = project.scenes[0].image.url;
+     23|     const exportedProject = await buildExportedProject(project, async …
+     24|       return `data:image/png;base64,${btoa(imageUrl)}`;
+       |                                       ^
+     25|     });
+     26|
+ ❯ buildExportedProject src/lib/htmlExport.ts:47:43
+ ❯ src/lib/htmlExport.test.ts:23:35
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 11 passed (12)
+   Start at  10:15:31
+   Duration  160ms (transform 83ms, setup 0ms, import 111ms, tests 15ms, environment 0ms)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:31Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run typecheck`</summary>
+```
+Chunk ID: 006e81
+Wall time: 1.0016 seconds
+Process running with session ID 24720
+Original token count: 12
+Output:
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:36Z)**_
+
+测试抓到一个测试辅助函数问题：文件名包含中文，`btoa` 不能直接处理。实现本身没问题，我会把测试里的 data URL stub 改成固定安全字符串。
+
+_**Agent (gpt-5.5 2026-05-09 02:15:38Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/lib/htmlExport.test.ts`**
+
+```diff
+@@
+     const project = completeProject();
+     const originalFirstImageUrl = project.scenes[0].image.url;
+     const exportedProject = await buildExportedProject(project, async (imageUrl) => {
+-      return `data:image/png;base64,${btoa(imageUrl)}`;
++      return `data:image/png;base64,ZmFrZQ==#${imageUrl.length}`;
+     });
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:42Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 0ca42a
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:42Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm test`</summary>
+```
+Chunk ID: 3c117d
+Wall time: 0.3583 seconds
+Process exited with code 0
+Original token count: 63
+Output:
+
+> imghotpod@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.5 /Users/logo/self_repo/imghotpod
+
+
+ Test Files  2 passed (2)
+      Tests  12 passed (12)
+   Start at  10:15:42
+   Duration  130ms (transform 65ms, setup 0ms, import 87ms, tests 11ms, environment 0ms)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:52Z)**_
+
+单元测试现在通过了。接下来我会跑完整 build，然后更新 OpenSpec 任务清单；之后启动本地服务做可交互验证入口。
+
+_**Agent (gpt-5.5 2026-05-09 02:15:54Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run build`</summary>
+```
+Chunk ID: f858cb
+Wall time: 1.0041 seconds
+Process running with session ID 75239
+Original token count: 27
+Output:
+
+> imghotpod@1.0.0 build
+> npm run typecheck && vite build
+
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:15:59Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 5a5389
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 95
+Output:
+vite v8.0.11 building client environment for production...
+[2Ktransforming...✓ 30 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/client/index.html                   0.40 kB │ gzip:   0.29 kB
+dist/client/assets/index-ax-63qyW.css   23.36 kB │ gzip:   8.55 kB
+dist/client/assets/index-DUU0D8_Q.js   381.51 kB │ gzip: 116.33 kB
+
+✓ built in 104ms
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:16:22Z)**_
+
+为了满足 4.5 的“停止本地服务后导出 HTML 可交互”验收，我会补一个不依赖 dev server 的自动化测试：用 JSDOM 加载导出的 HTML，并用 fake Leaflet 验证图片渲染、Scene 切换、热点跳转和回退逻辑。
+
+_**Agent (gpt-5.5 2026-05-09 02:16:40Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/lib/htmlExport.test.ts`**
+
+```diff
+@@
+ import { describe, expect, it } from "vitest";
++import { JSDOM } from "jsdom";
+ 
+ import {
+@@
+ import { applyDemoAnchors, createProjectFromImages } from "./project";
+-import type { InteractiveMapProject } from "./types";
++import type { Anchor, InteractiveMapProject } from "./types";
+@@
+   it("generates HTML with Leaflet CDN, viewer runtime, top bar, and data URL images", async () => {
+     const project = completeProject();
+     const exportedProject = await buildExportedProject(project, async () => "data:image/png;base64,ZmFrZQ==");
+     const html = createStandaloneHtml(exportedProject);
+@@
+     expect(html).not.toContain("/assets/docs-img");
+     expect(html).not.toContain("docs/img/");
+   });
++
++  it("runs the exported viewer without a dev server and supports image selection, hotspot navigation, and back", async () => {
++    const project = createProjectFromImages(STATIC_IMAGE_ASSETS.slice(0, 2), "2026-05-08T00:00:00.000Z");
++    const hotspot: Anchor = {
++      id: "scene-01-hotspot-01",
++      title: "Go",
++      description: "",
++      x: 50,
++      y: 40,
++      zoom: 1,
++      region: { x: 10, y: 10, width: 80, height: 60 },
++      style: { color: "#2d5f9a", size: 16 },
++      action: { type: "scene", targetSceneId: "scene-02" }
++    };
++    project.scenes[0].anchors.push(hotspot);
++
++    const exportedProject = await buildExportedProject(project, async (imageUrl) => {
++      return imageUrl.endsWith("(1).png") ? "data:image/png;base64,scene01" : "data:image/png;base64,scene02";
++    });
++    const dom = new JSDOM(createStandaloneHtml(exportedProject), { runScripts: "outside-only" });
++    const imageOverlayUrls: string[] = [];
++    const rectangles: Array<{ handlers: Record<string, () => void> }> = [];
++    let center = { lat: 0, lng: 0 };
++    let zoom = 0;
++
++    const fakeMap = {
++      setMaxBounds: () => fakeMap,
++      fitBounds: (bounds: [[number, number], [number, number]]) => {
++        center = {
++          lat: (bounds[0][0] + bounds[1][0]) / 2,
++          lng: (bounds[0][1] + bounds[1][1]) / 2
++        };
++        zoom = 0;
++        return fakeMap;
++      },
++      setView: (latLng: [number, number], nextZoom: number) => {
++        center = { lat: latLng[0], lng: latLng[1] };
++        zoom = nextZoom;
++        return fakeMap;
++      },
++      getCenter: () => center,
++      getZoom: () => zoom
++    };
++
++    const fakeLeaflet = {
++      CRS: { Simple: {} },
++      map: () => fakeMap,
++      imageOverlay: (url: string) => {
++        imageOverlayUrls.push(url);
++        return {
++          addTo: () => undefined,
++          remove: () => undefined
++        };
++      },
++      layerGroup: () => ({
++        addTo: () => ({
++          remove: () => undefined
++        })
++      }),
++      rectangle: () => {
++        const rectangle = {
++          handlers: {} as Record<string, () => void>,
++          on(eventName: string, handler: () => void) {
++            rectangle.handlers[eventName] = handler;
++          },
++          setStyle: () => undefined,
++          addTo: () => undefined
++        };
++        rectangles.push(rectangle);
++        return rectangle;
++      }
++    };
++
++    Object.defineProperty(dom.window, "L", { value: fakeLeaflet, configurable: true });
++    const runtime = Array.from(dom.window.document.querySelectorAll("script")).at(-1)?.textContent;
++    expect(runtime).toBeTruthy();
++    dom.window.eval(runtime ?? "");
++
++    expect(imageOverlayUrls.at(-1)).toBe("data:image/png;base64,scene01");
++    expect(dom.window.document.getElementById("project-title")?.textContent).toBe(project.title);
++
++    const sceneButtons = Array.from(dom.window.document.querySelectorAll<HTMLButtonElement>(".scene-item"));
++    sceneButtons[1].click();
++    expect(imageOverlayUrls.at(-1)).toBe("data:image/png;base64,scene02");
++
++    dom.window.document.getElementById("back-button")?.click();
++    expect(imageOverlayUrls.at(-1)).toBe("data:image/png;base64,scene01");
++
++    rectangles.at(-1)?.handlers.click();
++    expect(imageOverlayUrls.at(-1)).toBe("data:image/png;base64,scene02");
++  });
+ });
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:16:49Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm test`</summary>
+```
+Chunk ID: 865a51
+Wall time: 0.8777 seconds
+Process exited with code 0
+Original token count: 64
+Output:
+
+> imghotpod@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.5 /Users/logo/self_repo/imghotpod
+
+
+ Test Files  2 passed (2)
+      Tests  13 passed (13)
+   Start at  10:16:49
+   Duration  658ms (transform 69ms, setup 0ms, import 532ms, tests 101ms, environment 0ms)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:16:49Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run typecheck`</summary>
+```
+Chunk ID: bcd34a
+Wall time: 0.8811 seconds
+Process exited with code 2
+Original token count: 137
+Output:
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+
+src/lib/htmlExport.test.ts(2,23): error TS7016: Could not find a declaration file for module 'jsdom'. '/Users/logo/self_repo/imghotpod/node_modules/jsdom/lib/api.js' implicitly has an 'any' type.
+  Try `npm i --save-dev @types/jsdom` if it exists or add a new declaration (.d.ts) file containing `declare module 'jsdom';`
+src/lib/htmlExport.test.ts(152,88): error TS2339: Property 'textContent' does not exist on type '{}'.
+src/lib/htmlExport.test.ts(160,5): error TS2571: Object is of type 'unknown'.
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:16:55Z)**_
+
+测试通过，但类型检查缺少 `jsdom` 类型声明。我会加一个测试用的轻量模块声明，避免为了测试引入新的依赖安装步骤。
+
+_**Agent (gpt-5.5 2026-05-09 02:16:56Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Add: `src/lib/jsdom-test.d.ts`**
+
+```diff
++declare module "jsdom" {
++  // Test-only declaration. The runtime dependency is already present.
++  export const JSDOM: any;
++}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:17:01Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run typecheck`</summary>
+```
+Chunk ID: d2560b
+Wall time: 0.8070 seconds
+Process exited with code 2
+Original token count: 83
+Output:
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+
+src/lib/htmlExport.test.ts(152,88): error TS2339: Property 'textContent' does not exist on type '{}'.
+src/lib/htmlExport.test.ts(159,37): error TS2347: Untyped function calls may not accept type arguments.
+src/lib/htmlExport.test.ts(160,5): error TS2571: Object is of type 'unknown'.
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:17:08Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `nl -ba src/lib/htmlExport.test.ts | sed -n '144,166p'`</summary>
+```
+Chunk ID: 1ec3ed
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 278
+Output:
+   144	          addTo: () => undefined
+   145	        };
+   146	        rectangles.push(rectangle);
+   147	        return rectangle;
+   148	      }
+   149	    };
+   150	
+   151	    Object.defineProperty(dom.window, "L", { value: fakeLeaflet, configurable: true });
+   152	    const runtime = Array.from(dom.window.document.querySelectorAll("script")).at(-1)?.textContent;
+   153	    expect(runtime).toBeTruthy();
+   154	    dom.window.eval(runtime ?? "");
+   155	
+   156	    expect(imageOverlayUrls.at(-1)).toBe("data:image/png;base64,scene01");
+   157	    expect(dom.window.document.getElementById("project-title")?.textContent).toBe(project.title);
+   158	
+   159	    const sceneButtons = Array.from(dom.window.document.querySelectorAll<HTMLButtonElement>(".scene-item"));
+   160	    sceneButtons[1].click();
+   161	    expect(imageOverlayUrls.at(-1)).toBe("data:image/png;base64,scene02");
+   162	
+   163	    dom.window.document.getElementById("back-button")?.click();
+   164	    expect(imageOverlayUrls.at(-1)).toBe("data:image/png;base64,scene01");
+   165	
+   166	    rectangles.at(-1)?.handlers.click();
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:17:13Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/lib/htmlExport.test.ts`**
+
+```diff
+@@
+-    const runtime = Array.from(dom.window.document.querySelectorAll("script")).at(-1)?.textContent;
++    const scripts = Array.from(dom.window.document.querySelectorAll("script")) as HTMLScriptElement[];
++    const runtime = scripts.at(-1)?.textContent;
+@@
+-    const sceneButtons = Array.from(dom.window.document.querySelectorAll<HTMLButtonElement>(".scene-item"));
++    const sceneButtons = Array.from(dom.window.document.querySelectorAll(".scene-item")) as HTMLButtonElement[];
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:17:17Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run typecheck`</summary>
+```
+Chunk ID: 918fed
+Wall time: 0.9947 seconds
+Process exited with code 0
+Original token count: 12
+Output:
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:17:17Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm test`</summary>
+```
+Chunk ID: 5733cc
+Wall time: 1.0005 seconds
+Process exited with code 0
+Original token count: 64
+Output:
+
+> imghotpod@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.5 /Users/logo/self_repo/imghotpod
+
+
+ Test Files  2 passed (2)
+      Tests  13 passed (13)
+   Start at  10:17:17
+   Duration  773ms (transform 92ms, setup 0ms, import 651ms, tests 106ms, environment 0ms)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:17:21Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run build`</summary>
+```
+Chunk ID: aba1ea
+Wall time: 0.9446 seconds
+Process exited with code 0
+Original token count: 121
+Output:
+
+> imghotpod@1.0.0 build
+> npm run typecheck && vite build
+
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+
+vite v8.0.11 building client environment for production...
+[2Ktransforming...✓ 30 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/client/index.html                   0.40 kB │ gzip:   0.29 kB
+dist/client/assets/index-ax-63qyW.css   23.36 kB │ gzip:   8.55 kB
+dist/client/assets/index-DUU0D8_Q.js   381.51 kB │ gzip: 116.33 kB
+
+✓ built in 86ms
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:17:25Z)**_
+
+所有验证命令已经通过。现在我会把本次完成的 OpenSpec tasks 全部勾选，然后再跑一次 OpenSpec 状态确认。
+
+_**Agent (gpt-5.5 2026-05-09 02:17:53Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `openspec/changes/add-single-html-preview-export/tasks.md`**
+
+```diff
+@@
+-- [ ] 1.1 新增 HTML 导出模块，定义从当前项目生成单页 HTML 的入口。
+-- [ ] 1.2 实现图片资源读取流程：通过现有图片路径解析逻辑获取 Blob，并将 Blob 转成 `data:image/png;base64,...`。
+-- [ ] 1.3 实现 `exportedProject` 深拷贝生成逻辑，将 `scenes[*].image.url` 替换为 data URL，且不修改当前 `project`。
+-- [ ] 1.4 实现安全 JSON 序列化，避免 `</script>` 或特殊字符破坏导出 HTML。
+-- [ ] 1.5 实现 `interactive-map.html` 下载逻辑，文件名固定为 `interactive-map.html`。
++- [x] 1.1 新增 HTML 导出模块，定义从当前项目生成单页 HTML 的入口。
++- [x] 1.2 实现图片资源读取流程：通过现有图片路径解析逻辑获取 Blob，并将 Blob 转成 `data:image/png;base64,...`。
++- [x] 1.3 实现 `exportedProject` 深拷贝生成逻辑，将 `scenes[*].image.url` 替换为 data URL，且不修改当前 `project`。
++- [x] 1.4 实现安全 JSON 序列化，避免 `</script>` 或特殊字符破坏导出 HTML。
++- [x] 1.5 实现 `interactive-map.html` 下载逻辑，文件名固定为 `interactive-map.html`。
+@@
+-- [ ] 2.1 新增单页 HTML Viewer template，包含 Viewer CSS、Leaflet CDN 链接和 Viewer runtime。
+-- [ ] 2.2 实现 Viewer 顶部信息栏：项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+-- [ ] 2.3 实现 Viewer 左侧 Scene 列表，支持点击切换 Scene 并记录回退历史。
+-- [ ] 2.4 实现 Leaflet 初始化、`L.CRS.Simple`、`ImageOverlay`、bounds、fitBounds、拖拽、滚轮缩放和双击缩放。
+-- [ ] 2.5 实现热点矩形渲染：默认透明、悬停显示可点击状态、点击执行 `scene` action。
+-- [ ] 2.6 实现 `focusAnchorId` 聚焦和回退视图恢复。
+-- [ ] 2.7 实现 CDN Leaflet 加载失败提示。
+-- [ ] 2.8 确保 Viewer 不提供新增、拖动、删除、保存、导入或导出能力，并忽略 `panel/url` action。
++- [x] 2.1 新增单页 HTML Viewer template，包含 Viewer CSS、Leaflet CDN 链接和 Viewer runtime。
++- [x] 2.2 实现 Viewer 顶部信息栏：项目标题、Scene 总数、当前 Scene 名称和回退按钮。
++- [x] 2.3 实现 Viewer 左侧 Scene 列表，支持点击切换 Scene 并记录回退历史。
++- [x] 2.4 实现 Leaflet 初始化、`L.CRS.Simple`、`ImageOverlay`、bounds、fitBounds、拖拽、滚轮缩放和双击缩放。
++- [x] 2.5 实现热点矩形渲染：默认透明、悬停显示可点击状态、点击执行 `scene` action。
++- [x] 2.6 实现 `focusAnchorId` 聚焦和回退视图恢复。
++- [x] 2.7 实现 CDN Leaflet 加载失败提示。
++- [x] 2.8 确保 Viewer 不提供新增、拖动、删除、保存、导入或导出能力，并忽略 `panel/url` action。
+@@
+-- [ ] 3.1 在预览模式顶部工具栏新增“导出 HTML”按钮，编辑模式不显示该入口。
+-- [ ] 3.2 新增 `htmlExporting` 或等价状态，生成期间显示“生成 HTML...”并禁用重复点击。
+-- [ ] 3.3 点击导出 HTML 时复用完整业务校验，失败时不下载文件并展示校验错误。
+-- [ ] 3.4 导出失败时展示错误原因，且不改变 `dirty`、`project`、`mode` 或 `previewHistory`。
+-- [ ] 3.5 导出成功时下载 HTML，且不改变 `dirty` 和当前预览状态。
++- [x] 3.1 在预览模式顶部工具栏新增“导出 HTML”按钮，编辑模式不显示该入口。
++- [x] 3.2 新增 `htmlExporting` 或等价状态，生成期间显示“生成 HTML...”并禁用重复点击。
++- [x] 3.3 点击导出 HTML 时复用完整业务校验，失败时不下载文件并展示校验错误。
++- [x] 3.4 导出失败时展示错误原因，且不改变 `dirty`、`project`、`mode` 或 `previewHistory`。
++- [x] 3.5 导出成功时下载 HTML，且不改变 `dirty` 和当前预览状态。
+@@
+-- [ ] 4.1 为 `exportedProject` 生成添加单元测试：图片 URL 替换为 data URL，原项目不被修改。
+-- [ ] 4.2 为安全 JSON 序列化添加测试，覆盖 `</script>` 和特殊字符。
+-- [ ] 4.3 为图片读取或 data URL 转换失败添加测试，验证不会下载且状态不被污染。
+-- [ ] 4.4 为 HTML 字符串添加测试，验证包含 Leaflet CDN、顶部栏容器、Viewer runtime 和 data URL 图片。
+-- [ ] 4.5 手动或自动验证导出的 HTML 在停止本地开发服务器后可打开、显示图片、切换 Scene、点击热点跳转并回退。
+-- [ ] 4.6 运行 `npm run typecheck`、`npm test`、`npm run build`。
++- [x] 4.1 为 `exportedProject` 生成添加单元测试：图片 URL 替换为 data URL，原项目不被修改。
++- [x] 4.2 为安全 JSON 序列化添加测试，覆盖 `</script>` 和特殊字符。
++- [x] 4.3 为图片读取或 data URL 转换失败添加测试，验证不会下载且状态不被污染。
++- [x] 4.4 为 HTML 字符串添加测试，验证包含 Leaflet CDN、顶部栏容器、Viewer runtime 和 data URL 图片。
++- [x] 4.5 手动或自动验证导出的 HTML 在停止本地开发服务器后可打开、显示图片、切换 Scene、点击热点跳转并回退。
++- [x] 4.6 运行 `npm run typecheck`、`npm test`、`npm run build`。
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:18:00Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `openspec instructions apply --change "add-single-html-preview-export" --json`</summary>
+```
+Chunk ID: 37b9d9
+Wall time: 0.9364 seconds
+Process exited with code 0
+Original token count: 1288
+Output:
+{
+  "changeName": "add-single-html-preview-export",
+  "changeDir": "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export",
+  "schemaName": "spec-driven",
+  "contextFiles": {
+    "proposal": [
+      "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/proposal.md"
+    ],
+    "specs": [
+      "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/specs/leaflet-image-canvas/spec.md"
+    ],
+    "design": [
+      "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/design.md"
+    ],
+    "tasks": [
+      "/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/tasks.md"
+    ]
+  },
+  "progress": {
+    "total": 24,
+    "complete": 24,
+    "remaining": 0
+  },
+  "tasks": [
+    {
+      "id": "1",
+      "description": "1.1 新增 HTML 导出模块，定义从当前项目生成单页 HTML 的入口。",
+      "done": true
+    },
+    {
+      "id": "2",
+      "description": "1.2 实现图片资源读取流程：通过现有图片路径解析逻辑获取 Blob，并将 Blob 转成 `data:image/png;base64,...`。",
+      "done": true
+    },
+    {
+      "id": "3",
+      "description": "1.3 实现 `exportedProject` 深拷贝生成逻辑，将 `scenes[*].image.url` 替换为 data URL，且不修改当前 `project`。",
+      "done": true
+    },
+    {
+      "id": "4",
+      "description": "1.4 实现安全 JSON 序列化，避免 `</script>` 或特殊字符破坏导出 HTML。",
+      "done": true
+    },
+    {
+      "id": "5",
+      "description": "1.5 实现 `interactive-map.html` 下载逻辑，文件名固定为 `interactive-map.html`。",
+      "done": true
+    },
+    {
+      "id": "6",
+      "description": "2.1 新增单页 HTML Viewer template，包含 Viewer CSS、Leaflet CDN 链接和 Viewer runtime。",
+      "done": true
+    },
+    {
+      "id": "7",
+      "description": "2.2 实现 Viewer 顶部信息栏：项目标题、Scene 总数、当前 Scene 名称和回退按钮。",
+      "done": true
+    },
+    {
+      "id": "8",
+      "description": "2.3 实现 Viewer 左侧 Scene 列表，支持点击切换 Scene 并记录回退历史。",
+      "done": true
+    },
+    {
+      "id": "9",
+      "description": "2.4 实现 Leaflet 初始化、`L.CRS.Simple`、`ImageOverlay`、bounds、fitBounds、拖拽、滚轮缩放和双击缩放。",
+      "done": true
+    },
+    {
+      "id": "10",
+      "description": "2.5 实现热点矩形渲染：默认透明、悬停显示可点击状态、点击执行 `scene` action。",
+      "done": true
+    },
+    {
+      "id": "11",
+      "description": "2.6 实现 `focusAnchorId` 聚焦和回退视图恢复。",
+      "done": true
+    },
+    {
+      "id": "12",
+      "description": "2.7 实现 CDN Leaflet 加载失败提示。",
+      "done": true
+    },
+    {
+      "id": "13",
+      "description": "2.8 确保 Viewer 不提供新增、拖动、删除、保存、导入或导出能力，并忽略 `panel/url` action。",
+      "done": true
+    },
+    {
+      "id": "14",
+      "description": "3.1 在预览模式顶部工具栏新增“导出 HTML”按钮，编辑模式不显示该入口。",
+      "done": true
+    },
+    {
+      "id": "15",
+      "description": "3.2 新增 `htmlExporting` 或等价状态，生成期间显示“生成 HTML...”并禁用重复点击。",
+      "done": true
+    },
+    {
+      "id": "16",
+      "description": "3.3 点击导出 HTML 时复用完整业务校验，失败时不下载文件并展示校验错误。",
+      "done": true
+    },
+    {
+      "id": "17",
+      "description": "3.4 导出失败时展示错误原因，且不改变 `dirty`、`project`、`mode` 或 `previewHistory`。",
+      "done": true
+    },
+    {
+      "id": "18",
+      "description": "3.5 导出成功时下载 HTML，且不改变 `dirty` 和当前预览状态。",
+      "done": true
+    },
+    {
+      "id": "19",
+      "description": "4.1 为 `exportedProject` 生成添加单元测试：图片 URL 替换为 data URL，原项目不被修改。",
+      "done": true
+    },
+    {
+      "id": "20",
+      "description": "4.2 为安全 JSON 序列化添加测试，覆盖 `</script>` 和特殊字符。",
+      "done": true
+    },
+    {
+      "id": "21",
+      "description": "4.3 为图片读取或 data URL 转换失败添加测试，验证不会下载且状态不被污染。",
+      "done": true
+    },
+    {
+      "id": "22",
+      "description": "4.4 为 HTML 字符串添加测试，验证包含 Leaflet CDN、顶部栏容器、Viewer runtime 和 data URL 图片。",
+      "done": true
+    },
+    {
+      "id": "23",
+      "description": "4.5 手动或自动验证导出的 HTML 在停止本地开发服务器后可打开、显示图片、切换 Scene、点击热点跳转并回退。",
+      "done": true
+    },
+    {
+      "id": "24",
+      "description": "4.6 运行 `np
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:18:00Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `git status --short`</summary>
+```
+Chunk ID: 006dc9
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 135
+Output:
+ M .specstory/history/2026-05-08_03-48-45Z-docs-prd-leaflet-md.md
+ M .specstory/statistics.json
+ M "docs/research/Obsidian \346\217\222\344\273\266\345\214\226\350\260\203\347\240\224.md"
+ M openspec/changes/add-single-html-preview-export/tasks.md
+ M src/App.tsx
+ M src/styles.css
+?? "docs/prd/Obsidian \346\217\222\344\273\266\345\214\226.md"
+?? "docs/prd/Obsidian \346\217\222\344\273\266\345\214\226\346\212\200\346\234\257\346\226\207\346\241\243.md"
+?? src/lib/htmlExport.test.ts
+?? src/lib/htmlExport.ts
+?? src/lib/jsdom-test.d.ts
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:18:06Z)**_
+
+OpenSpec 已显示 24/24 完成。最后我会跑一次严格 validate，并启动本地服务，方便你直接试预览页的“导出 HTML”。
+
+_**Agent (gpt-5.5 2026-05-09 02:18:06Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npx openspec validate add-single-html-preview-export --strict`</summary>
+```
+Chunk ID: d3663b
+Wall time: 1.0009 seconds
+Process running with session ID 70944
+Original token count: 13
+Output:
+Change 'add-single-html-preview-export' is valid
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:18:06Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run dev`</summary>
+```
+Chunk ID: 1ade8f
+Wall time: 1.0023 seconds
+Process running with session ID 93070
+Original token count: 39
+Output:
+
+> imghotpod@1.0.0 dev
+> tsx server/index.ts
+
+WebSocket server error: Port 24678 is already in use
+Leaflet image canvas running at http://localhost:5173
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:18:15Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 01710b
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:18:22Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `git diff -- src/App.tsx src/styles.css src/lib/htmlExport.ts src/lib/htmlExport.test.ts src/lib/jsdom-test.d.ts openspec/changes/add-single-html-preview-export/tasks.md --stat`</summary>
+```
+Chunk ID: a52dd7
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 2334
+Output:
+diff --git a/openspec/changes/add-single-html-preview-export/tasks.md b/openspec/changes/add-single-html-preview-export/tasks.md
+index 8b8f3c3..1c626a7 100644
+--- a/openspec/changes/add-single-html-preview-export/tasks.md
++++ b/openspec/changes/add-single-html-preview-export/tasks.md
+@@ -1,35 +1,35 @@
+ ## 1. 导出数据与 HTML 生成
+ 
+-- [ ] 1.1 新增 HTML 导出模块，定义从当前项目生成单页 HTML 的入口。
+-- [ ] 1.2 实现图片资源读取流程：通过现有图片路径解析逻辑获取 Blob，并将 Blob 转成 `data:image/png;base64,...`。
+-- [ ] 1.3 实现 `exportedProject` 深拷贝生成逻辑，将 `scenes[*].image.url` 替换为 data URL，且不修改当前 `project`。
+-- [ ] 1.4 实现安全 JSON 序列化，避免 `</script>` 或特殊字符破坏导出 HTML。
+-- [ ] 1.5 实现 `interactive-map.html` 下载逻辑，文件名固定为 `interactive-map.html`。
++- [x] 1.1 新增 HTML 导出模块，定义从当前项目生成单页 HTML 的入口。
++- [x] 1.2 实现图片资源读取流程：通过现有图片路径解析逻辑获取 Blob，并将 Blob 转成 `data:image/png;base64,...`。
++- [x] 1.3 实现 `exportedProject` 深拷贝生成逻辑，将 `scenes[*].image.url` 替换为 data URL，且不修改当前 `project`。
++- [x] 1.4 实现安全 JSON 序列化，避免 `</script>` 或特殊字符破坏导出 HTML。
++- [x] 1.5 实现 `interactive-map.html` 下载逻辑，文件名固定为 `interactive-map.html`。
+ 
+ ## 2. 只读 Viewer Template
+ 
+-- [ ] 2.1 新增单页 HTML Viewer template，包含 Viewer CSS、Leaflet CDN 链接和 Viewer runtime。
+-- [ ] 2.2 实现 Viewer 顶部信息栏：项目标题、Scene 总数、当前 Scene 名称和回退按钮。
+-- [ ] 2.3 实现 Viewer 左侧 Scene 列表，支持点击切换 Scene 并记录回退历史。
+-- [ ] 2.4 实现 Leaflet 初始化、`L.CRS.Simple`、`ImageOverlay`、bounds、fitBounds、拖拽、滚轮缩放和双击缩放。
+-- [ ] 2.5 实现热点矩形渲染：默认透明、悬停显示可点击状态、点击执行 `scene` action。
+-- [ ] 2.6 实现 `focusAnchorId` 聚焦和回退视图恢复。
+-- [ ] 2.7 实现 CDN Leaflet 加载失败提示。
+-- [ ] 2.8 确保 Viewer 不提供新增、拖动、删除、保存、导入或导出能力，并忽略 `panel/url` action。
++- [x] 2.1 新增单页 HTML Viewer template，包含 Viewer CSS、Leaflet CDN 链接和 Viewer runtime。
++- [x] 2.2 实现 Viewer 顶部信息栏：项目标题、Scene 总数、当前 Scene 名称和回退按钮。
++- [x] 2.3 实现 Viewer 左侧 Scene 列表，支持点击切换 Scene 并记录回退历史。
++- [x] 2.4 实现 Leaflet 初始化、`L.CRS.Simple`、`ImageOverlay`、bounds、fitBounds、拖拽、滚轮缩放和双击缩放。
++- [x] 2.5 实现热点矩形渲染：默认透明、悬停显示可点击状态、点击执行 `scene` action。
++- [x] 2.6 实现 `focusAnchorId` 聚焦和回退视图恢复。
++- [x] 2.7 实现 CDN Leaflet 加载失败提示。
++- [x] 2.8 确保 Viewer 不提供新增、拖动、删除、保存、导入或导出能力，并忽略 `panel/url` action。
+ 
+ ## 3. 编辑器接入与状态处理
+ 
+-- [ ] 3.1 在预览模式顶部工具栏新增“导出 HTML”按钮，编辑模式不显示该入口。
+-- [ ] 3.2 新增 `htmlExporting` 或等价状态，生成期间显示“生成 HTML...”并禁用重复点击。
+-- [ ] 3.3 点击导出 HTML 时复用完整业务校验，失败时不下载文件并展示校验错误。
+-- [ ] 3.4 导出失败时展示错误原因，且不改变 `dirty`、`project`、`mode` 或 `previewHistory`。
+-- [ ] 3.5 导出成功时下载 HTML，且不改变 `dirty` 和当前预览状态。
++- [x] 3.1 在预览模式顶部工具栏新增“导出 HTML”按钮，编辑模式不显示该入口。
++- [x] 3.2 新增 `htmlExporting` 或等价状态，生成期间显示“生成 HTML...”并禁用重复点击。
++- [x] 3.3 点击导出 HTML 时复用完整业务校验，失败时不下载文件并展示校验错误。
++- [x] 3.4 导出失败时展示错误原因，且不改变 `dirty`、`project`、`mode` 或 `previewHistory`。
++- [x] 3.5 导出成功时下载 HTML，且不改变 `dirty` 和当前预览状态。
+ 
+ ## 4. 测试与验收
+ 
+-- [ ] 4.1 为 `exportedProject` 生成添加单元测试：图片 URL 替换为 data URL，原项目不被修改。
+-- [ ] 4.2 为安全 JSON 序列化添加测试，覆盖 `</script>` 和特殊字符。
+-- [ ] 4.3 为图片读取或 data URL 转换失败添加测试，验证不会下载且状态不被污染。
+-- [ ] 4.4 为 HTML 字符串添加测试，验证包含 Leaflet CDN、顶部栏容器、Viewer runtime 和 data URL 图片。
+-- [ ] 4.5 手动或自动验证导出的 HTML 在停止本地开发服务器后可打开、显示图片、切换 Scene、点击热点跳转并回退。
+-- [ ] 4.6 运行 `npm run typecheck`、`npm test`
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:18:22Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 9e3149
+Wall time: 5.0008 seconds
+Process running with session ID 93070
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 02:18:41Z)**_
+
+## Implementation Complete
+
+**Change:** `add-single-html-preview-export`  
+**Schema:** `spec-driven`  
+**Progress:** 24/24 tasks complete
+
+已实现预览页“导出 HTML”能力。主要改动：
+
+- 新增 [htmlExport.ts](/Users/logo/self_repo/imghotpod/src/lib/htmlExport.ts)：生成 `exportedProject`、读取图片为 data URL、安全序列化 JSON、生成单页 HTML Viewer、下载 `interactive-map.html`。
+- 更新 [App.tsx](/Users/logo/self_repo/imghotpod/src/App.tsx)：预览模式新增“导出 HTML”按钮，支持“生成 HTML...”状态、完整校验、失败错误展示。
+- 更新 [styles.css](/Users/logo/self_repo/imghotpod/src/styles.css)：新增导出/校验错误提示样式。
+- 新增 [htmlExport.test.ts](/Users/logo/self_repo/imghotpod/src/lib/htmlExport.test.ts)：覆盖 data URL 替换、原项目不污染、安全序列化、读取失败、HTML Viewer 运行时交互。
+- 已勾选 [tasks.md](/Users/logo/self_repo/imghotpod/openspec/changes/add-single-html-preview-export/tasks.md) 全部任务。
+
+验证已通过：
+
+```text
+npm run typecheck
+npm test
+npm run build
+npx openspec validate add-single-html-preview-export --strict
+```
+
+本地服务已启动，可访问：
+
+```text
+http://localhost:5173
+```
+
+启动时提示 `Port 24678 is already in use`，这是 Vite/HMR WebSocket 端口占用；页面服务仍已正常运行在 `5173`。当前 change 已 ready，可以归档。
+
+---
+
+_**User (2026-05-09 03:31:22Z)**_
+
+优化一下 导出的单个html中不要出现这个"Leaflet 图片画布 MVP
+8 Scenes"  可以给出一个弹窗 在导出的时候 需要先添加一个标题 作为这个名字   然后在导出的单个html中可以隐藏左边
+
+---
+
+_**Agent (gpt-5.5 2026-05-09 03:31:43Z)**_
+
+我会直接优化现有导出流程：导出前弹出标题输入，导出的 HTML 使用这个标题；同时移除顶部的 Scene 数量展示，并在导出 HTML 里给左侧 Scene 列表增加隐藏/显示能力。
+
+_**Agent (gpt-5.5 2026-05-09 03:31:43Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,360p' src/lib/htmlExport.ts`</summary>
+```
+Chunk ID: c91dc8
+Wall time: 0.0003 seconds
+Process exited with code 0
+Original token count: 2299
+Output:
+import { resolveImageUrl } from "./assetResolver";
+import type { InteractiveMapProject } from "./types";
+
+export const STANDALONE_HTML_FILENAME = "interactive-map.html";
+export const LEAFLET_CSS_CDN = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+export const LEAFLET_JS_CDN = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+
+export type ImageDataUrlReader = (imageUrl: string) => Promise<string>;
+
+export type StandaloneHtmlExportOptions = {
+  readImageDataUrl?: ImageDataUrlReader;
+};
+
+export async function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+        return;
+      }
+      reject(new Error("图片转换结果不是 data URL"));
+    });
+    reader.addEventListener("error", () => reject(new Error("图片 Blob 转 data URL 失败")));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function fetchImageAsDataUrl(imageUrl: string): Promise<string> {
+  const runtimeUrl = resolveImageUrl(imageUrl);
+  const response = await fetch(runtimeUrl);
+  if (!response.ok) {
+    throw new Error(`图片读取失败: ${imageUrl}`);
+  }
+
+  return readBlobAsDataUrl(await response.blob());
+}
+
+export async function buildExportedProject(
+  project: InteractiveMapProject,
+  readImageDataUrl: ImageDataUrlReader = fetchImageAsDataUrl
+): Promise<InteractiveMapProject> {
+  const imageUrlBySource = new Map<string, string>();
+  const sourceUrls = Array.from(new Set(project.scenes.map((scene) => scene.image.url)));
+
+  for (const sourceUrl of sourceUrls) {
+    imageUrlBySource.set(sourceUrl, await readImageDataUrl(sourceUrl));
+  }
+
+  return {
+    ...structuredClone(project),
+    scenes: project.scenes.map((scene) => ({
+      ...scene,
+      image: {
+        ...scene.image,
+        url: imageUrlBySource.get(scene.image.url) ?? scene.image.url
+      },
+      anchors: scene.anchors.map((anchor) => ({ ...anchor }))
+    }))
+  };
+}
+
+export function safeSerializeJsonForHtml(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003C")
+    .replace(/>/g, "\\u003E")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+export async function exportStandaloneHtml(
+  project: InteractiveMapProject,
+  options: StandaloneHtmlExportOptions = {}
+): Promise<string> {
+  const exportedProject = await buildExportedProject(project, options.readImageDataUrl);
+  return createStandaloneHtml(exportedProject);
+}
+
+export function downloadHtml(filename: string, html: string) {
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function createStandaloneHtml(project: InteractiveMapProject): string {
+  const serializedProject = safeSerializeJsonForHtml(project);
+
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(project.title || "Interactive Image Map")}</title>
+  <link rel="stylesheet" href="${LEAFLET_CSS_CDN}" onerror="window.__leafletLoadError=true">
+  <style>
+${standaloneViewerCss()}
+  </style>
+</head>
+<body>
+  <div class="viewer-shell">
+    <header class="viewer-topbar">
+      <div class="viewer-title">
+        <strong id="project-title"></strong>
+        <span id="project-meta"></span>
+      </div>
+      <div class="viewer-current">
+        <span id="current-scene-name"></span>
+        <button id="back-button" type="button" disabled>回退</button>
+      </div>
+    </header>
+    <main class="viewer-workspace">
+      <aside class="scene-list" id="scene-list" aria-label="Scene 列表"></aside>
+      <section class="map-panel">
+        <div id="map" class="map"></div>
+        <div id="error-message" class="error-message" hidden></div>
+      </section>
+    </main>
+  </div>
+  <script id="project-data" type="application/json">${serializedProject}</script>
+  <script src="${LEAFLET_JS_CDN}" onerror="window.__leafletLoadError=true"></script>
+  <script>
+${standaloneViewerRuntime()}
+  </script>
+</body>
+</html>
+`;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function standaloneViewerCss(): string {
+  return `
+:root {
+  color: #20231f;
+  background: #f4f6f2;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #f4f6f2;
+}
+
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:31:43Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '360,760p' src/lib/htmlExport.ts`</summary>
+```
+Chunk ID: aad224
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 675
+Output:
+    if (hotspotLayer) {
+      hotspotLayer.remove();
+    }
+    hotspotLayer = L.layerGroup().addTo(map);
+
+    scene.anchors.forEach((anchor) => {
+      if (!anchor.region) return;
+      const region = anchor.region;
+      const rect = L.rectangle(
+        [[region.y, region.x], [region.y + region.height, region.x + region.width]],
+        {
+          className: "hotspot-region",
+          color: anchor.style?.color || "#1f7a62",
+          weight: 2,
+          opacity: 0,
+          fillOpacity: 0
+        }
+      );
+
+      rect.on("mouseover", () => {
+        rect.setStyle({ opacity: 0.95, fillOpacity: 0.12 });
+      });
+      rect.on("mouseout", () => {
+        rect.setStyle({ opacity: 0, fillOpacity: 0 });
+      });
+      rect.on("click", () => {
+        const action = anchor.action;
+        if (!action || action.type !== "scene") return;
+        const targetScene = sceneById.get(action.targetSceneId);
+        if (!targetScene) {
+          showError("目标 Scene 不存在: " + action.targetSceneId);
+          return;
+        }
+        clearError();
+        history.push({ sceneId: currentSceneId, view: currentView() });
+        loadScene(action.targetSceneId, { focusAnchorId: action.focusAnchorId, fit: !action.focusAnchorId });
+      });
+
+      rect.addTo(hotspotLayer);
+    });
+  }
+
+  function focusAnchor(scene, anchorId) {
+    const anchor = scene.anchors.find((candidate) => candidate.id === anchorId);
+    if (!anchor) {
+      map.fitBounds(boundsFor(scene));
+      return;
+    }
+    map.setView([anchor.y, anchor.x], anchor.zoom ?? map.getZoom());
+  }
+
+  function loadScene(sceneId, options) {
+    const scene = sceneById.get(sceneId);
+    if (!scene) {
+      showError("Scene 不存在: " + sceneId);
+      return;
+    }
+
+    currentSceneId = scene.id;
+    clearError();
+
+    if (imageLayer) {
+      imageLayer.remove();
+    }
+
+    const bounds = boundsFor(scene);
+    imageLayer = L.imageOverlay(scene.image.url, bounds).addTo(map);
+    map.setMaxBounds(bounds);
+
+    if (options?.view) {
+      setView(options.view);
+    } else if (options?.focusAnchorId) {
+      focusAnchor(scene, options.focusAnchorId);
+    } else if (options?.fit !== false) {
+      map.fitBounds(bounds);
+    }
+
+    renderHotspots(scene);
+    renderSceneList();
+    currentSceneNameEl.textContent = scene.name;
+    backButton.disabled = history.length === 0;
+  }
+
+  backButton.addEventListener("click", () => {
+    const previous = history.pop();
+    if (!previous) return;
+    loadScene(previous.sceneId, { view: previous.view });
+  });
+
+  if (!currentSceneId) {
+    showError("导出项目中没有可显示的 Scene。");
+    return;
+  }
+
+  loadScene(currentSceneId, { fit: true });
+})();
+`;
+}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:31:43Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '380,430p' src/App.tsx`</summary>
+```
+Chunk ID: fc9d3f
+Wall time: 0.0002 seconds
+Process exited with code 0
+Original token count: 376
+Output:
+    setDirty(false);
+    setValidationErrors([]);
+  }, [dirty, images]);
+
+  const handleSave = useCallback(() => {
+    const issues = validate(project, images, "draft");
+    setValidationErrors(issues);
+    downloadText("project.json", serializeProject(project));
+    setDirty(false);
+    setLastSavedAt(new Date().toISOString());
+  }, [images, project]);
+
+  const handleExport = useCallback(() => {
+    const issues = updateValidation(project, "complete");
+    if (issues.length > 0) {
+      return;
+    }
+
+    downloadText("project.json", serializeProject(project));
+  }, [project, updateValidation]);
+
+  const handleExportHtml = useCallback(async () => {
+    if (htmlExporting) {
+      return;
+    }
+
+    setHtmlExportError(undefined);
+    const issues = updateValidation(project, "complete");
+    if (issues.length > 0) {
+      setHtmlExportError("当前项目存在校验错误，无法导出 HTML。");
+      return;
+    }
+
+    setHtmlExporting(true);
+    try {
+      const html = await exportStandaloneHtml(project);
+      downloadHtml(STANDALONE_HTML_FILENAME, html);
+    } catch (error) {
+      setHtmlExportError(error instanceof Error ? error.message : "HTML 导出失败");
+    } finally {
+      setHtmlExporting(false);
+    }
+  }, [htmlExporting, project, updateValidation]);
+
+  const handleImportFile = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) {
+        return;
+      }
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:31:43Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `sed -n '1,220p' src/lib/htmlExport.test.ts`</summary>
+```
+Chunk ID: efcbd6
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 1581
+Output:
+import { describe, expect, it } from "vitest";
+import { JSDOM } from "jsdom";
+
+import {
+  buildExportedProject,
+  createStandaloneHtml,
+  exportStandaloneHtml,
+  LEAFLET_CSS_CDN,
+  LEAFLET_JS_CDN,
+  safeSerializeJsonForHtml
+} from "./htmlExport";
+import { STATIC_IMAGE_ASSETS } from "./imageManifest";
+import { applyDemoAnchors, createProjectFromImages } from "./project";
+import type { Anchor, InteractiveMapProject } from "./types";
+
+function completeProject(): InteractiveMapProject {
+  return applyDemoAnchors(createProjectFromImages(STATIC_IMAGE_ASSETS, "2026-05-08T00:00:00.000Z"));
+}
+
+describe("standalone HTML export", () => {
+  it("builds an exported project with data URL images without mutating the source project", async () => {
+    const project = completeProject();
+    const originalFirstImageUrl = project.scenes[0].image.url;
+    const exportedProject = await buildExportedProject(project, async (imageUrl) => {
+      return `data:image/png;base64,ZmFrZQ==#${imageUrl.length}`;
+    });
+
+    expect(exportedProject).not.toBe(project);
+    expect(exportedProject.scenes[0].image.url).toMatch(/^data:image\/png;base64,/);
+    expect(project.scenes[0].image.url).toBe(originalFirstImageUrl);
+    expect(exportedProject.scenes.map((scene) => scene.image.url)).not.toEqual(
+      project.scenes.map((scene) => scene.image.url)
+    );
+  });
+
+  it("safely serializes JSON for inline HTML script data", () => {
+    const serialized = safeSerializeJsonForHtml({
+      title: "</script><img src=x onerror=alert(1)>",
+      ampersand: "&"
+    });
+
+    expect(serialized).not.toContain("</script>");
+    expect(serialized).not.toContain("<img");
+    expect(serialized).toContain("\\u003C/script\\u003E");
+    expect(serialized).toContain("\\u0026");
+    expect(JSON.parse(serialized).title).toBe("</script><img src=x onerror=alert(1)>");
+  });
+
+  it("rejects image read failures without mutating the source project", async () => {
+    const project = completeProject();
+    const before = JSON.stringify(project);
+
+    await expect(
+      exportStandaloneHtml(project, {
+        readImageDataUrl: async () => {
+          throw new Error("图片读取失败");
+        }
+      })
+    ).rejects.toThrow("图片读取失败");
+
+    expect(JSON.stringify(project)).toBe(before);
+  });
+
+  it("generates HTML with Leaflet CDN, viewer runtime, top bar, and data URL images", async () => {
+    const project = completeProject();
+    const exportedProject = await buildExportedProject(project, async () => "data:image/png;base64,ZmFrZQ==");
+    const html = createStandaloneHtml(exportedProject);
+
+    expect(html).toContain(LEAFLET_CSS_CDN);
+    expect(html).toContain(LEAFLET_JS_CDN);
+    expect(html).toContain("viewer-topbar");
+    expect(html).toContain("scene-list");
+    expect(html).toContain("Leaflet 加载失败");
+    expect(html).toContain("data:image/png;base64,ZmFrZQ==");
+    expect(html).not.toContain("/assets/docs-img");
+    expect(html).not.toContain("docs/img/");
+  });
+
+  it("runs the exported viewer without a dev server and supports image selection, hotspot navigation, and back", async () => {
+    const project = createProjectFromImages(STATIC_IMAGE_ASSETS.slice(0, 2), "2026-05-08T00:00:00.000Z");
+    const hotspot: Anchor = {
+      id: "scene-01-hotspot-01",
+      title: "Go",
+      description: "",
+      x: 50,
+      y: 40,
+      zoom: 1,
+      region: { x: 10, y: 10, width: 80, height: 60 },
+      style: { color: "#2d5f9a", size: 16 },
+      action: { type: "scene", targetSceneId: "scene-02" }
+    };
+    project.scenes[0].anchors.push(hotspot);
+
+    const exportedProject = await buildExportedProject(project, async (imageUrl) => {
+      return imageUrl.endsWith("(1).png") ? "data:image/png;base64,scene01" : "data:image/png;base64,scene02";
+    });
+    const dom = new JSDOM(createStandaloneHtml(exportedProject), { runScripts: "outside-only" });
+    const imageOverlayUrls: string[] = [];
+    const rectangles: Array<{ handlers: Record<string, () => void> }> = [];
+    let center = { lat: 0, lng: 0 };
+    let zoom = 0;
+
+    const fakeMap = {
+      setMaxBounds: () => fakeMap,
+      fitBounds: (bounds: [[number, number], [number, number]]) => {
+        center = {
+          lat: (bounds[0][0] + bounds[1][0]) / 2,
+          lng: (bounds[0][1] + bounds[1][1]) / 2
+        };
+        zoom = 0;
+        return fakeMap;
+      },
+      setView: (latLng: [number, number], nextZoom: number) => {
+        center = { lat: latLng[0], lng: latLng[1] };
+        zoom = nextZoom;
+        return fakeMap;
+      },
+      getCenter: () => center,
+      getZoom: () => zoom
+    };
+
+    const fakeLeaflet = {
+      CRS: { Simple: {} },
+      map: () => fakeMap,
+      imageOverlay: (url: string) => {
+        imageOverlayUrls.push(url);
+        return {
+          addTo: () => undefined,
+          remove: () => undefined
+        };
+      },
+      layerGroup: () => ({
+      
+... (truncated)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:31:53Z)**_
+
+我会把标题作为导出参数注入 `exportedProject.title`，不回写编辑器项目；下载文件名也会用这个标题生成。导出 HTML 顶部只显示标题和当前图片，不再显示 “8 Scenes”。
+
+_**Agent (gpt-5.5 2026-05-09 03:32:06Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/lib/htmlExport.ts`**
+
+```diff
+@@
+ export type StandaloneHtmlExportOptions = {
+   readImageDataUrl?: ImageDataUrlReader;
++  title?: string;
+ };
+@@
+ export async function buildExportedProject(
+   project: InteractiveMapProject,
+-  readImageDataUrl: ImageDataUrlReader = fetchImageAsDataUrl
++  readImageDataUrl: ImageDataUrlReader = fetchImageAsDataUrl,
++  title?: string
+ ): Promise<InteractiveMapProject> {
+@@
+   return {
+     ...structuredClone(project),
++    title: title?.trim() || project.title,
+     scenes: project.scenes.map((scene) => ({
+@@
+ ): Promise<string> {
+-  const exportedProject = await buildExportedProject(project, options.readImageDataUrl);
++  const exportedProject = await buildExportedProject(project, options.readImageDataUrl, options.title);
+   return createStandaloneHtml(exportedProject);
+ }
++
++export function filenameFromTitle(title: string): string {
++  const normalized = title
++    .trim()
++    .replace(/[\\/:*?"<>|]+/g, "-")
++    .replace(/\s+/g, "-")
++    .replace(/^-+|-+$/g, "");
++
++  return `${normalized || "interactive-map"}.html`;
++}
+@@
+       <div class="viewer-title">
+         <strong id="project-title"></strong>
+-        <span id="project-meta"></span>
+       </div>
+       <div class="viewer-current">
+         <span id="current-scene-name"></span>
++        <button id="scene-list-toggle" type="button">隐藏列表</button>
+         <button id="back-button" type="button" disabled>回退</button>
+       </div>
+@@
+ .viewer-workspace {
+   display: grid;
+   grid-template-columns: 260px minmax(0, 1fr);
+   height: calc(100vh - 58px);
+ }
++
++.viewer-workspace.is-list-hidden {
++  grid-template-columns: minmax(0, 1fr);
++}
++
++.viewer-workspace.is-list-hidden .scene-list {
++  display: none;
++}
+@@
+ @media (max-width: 720px) {
+   .viewer-workspace {
+     grid-template-columns: 1fr;
+@@
+   const projectEl = document.getElementById("project-data");
+   const titleEl = document.getElementById("project-title");
+-  const metaEl = document.getElementById("project-meta");
+   const currentSceneNameEl = document.getElementById("current-scene-name");
++  const workspaceEl = document.querySelector(".viewer-workspace");
+   const sceneListEl = document.getElementById("scene-list");
++  const sceneListToggle = document.getElementById("scene-list-toggle");
+   const backButton = document.getElementById("back-button");
+   const errorEl = document.getElementById("error-message");
+@@
+   let hotspotLayer = null;
+ 
+   titleEl.textContent = project.title || "Interactive Image Map";
+-  metaEl.textContent = scenes.length + " Scenes";
++
++  sceneListToggle.addEventListener("click", () => {
++    const hidden = workspaceEl.classList.toggle("is-list-hidden");
++    sceneListToggle.textContent = hidden ? "显示列表" : "隐藏列表";
++    setTimeout(() => map.invalidateSize(), 0);
++  });
+ 
+   const map = L.map("map", {
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:32:13Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/lib/htmlExport.ts`**
+
+```diff
+@@
+   sceneListToggle.addEventListener("click", () => {
+     const hidden = workspaceEl.classList.toggle("is-list-hidden");
+     sceneListToggle.textContent = hidden ? "显示列表" : "隐藏列表";
+-    setTimeout(() => map.invalidateSize(), 0);
++    setTimeout(() => {
++      if (typeof map.invalidateSize === "function") {
++        map.invalidateSize();
++      }
++    }, 0);
+   });
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:32:21Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/App.tsx`**
+
+```diff
+@@
+-import { downloadHtml, exportStandaloneHtml, STANDALONE_HTML_FILENAME } from "./lib/htmlExport";
++import { downloadHtml, exportStandaloneHtml, filenameFromTitle } from "./lib/htmlExport";
+@@
+     if (issues.length > 0) {
+       setHtmlExportError("当前项目存在校验错误，无法导出 HTML。");
+       return;
+     }
++
++    const exportTitle = window.prompt("请输入导出 HTML 标题", "");
++    if (exportTitle === null) {
++      return;
++    }
++
++    const normalizedTitle = exportTitle.trim();
++    if (!normalizedTitle) {
++      setHtmlExportError("导出 HTML 需要填写标题。");
++      return;
++    }
+ 
+     setHtmlExporting(true);
+     try {
+-      const html = await exportStandaloneHtml(project);
+-      downloadHtml(STANDALONE_HTML_FILENAME, html);
++      const html = await exportStandaloneHtml(project, { title: normalizedTitle });
++      downloadHtml(filenameFromTitle(normalizedTitle), html);
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:32:37Z)**_
+
+<tool-use data-tool-type="write" data-tool-name="apply_patch"><details>
+<summary>Tool use: **apply_patch**</summary>
+**Update: `src/lib/htmlExport.test.ts`**
+
+```diff
+@@
+   exportStandaloneHtml,
++  filenameFromTitle,
+   LEAFLET_CSS_CDN,
+   LEAFLET_JS_CDN,
+@@
+   it("builds an exported project with data URL images without mutating the source project", async () => {
+     const project = completeProject();
+     const originalFirstImageUrl = project.scenes[0].image.url;
+-    const exportedProject = await buildExportedProject(project, async (imageUrl) => {
+-      return `data:image/png;base64,ZmFrZQ==#${imageUrl.length}`;
+-    });
++    const exportedProject = await buildExportedProject(
++      project,
++      async (imageUrl) => {
++        return `data:image/png;base64,ZmFrZQ==#${imageUrl.length}`;
++      },
++      "导出标题"
++    );
+ 
+     expect(exportedProject).not.toBe(project);
++    expect(exportedProject.title).toBe("导出标题");
++    expect(project.title).toBe("Leaflet 图片画布 MVP");
+     expect(exportedProject.scenes[0].image.url).toMatch(/^data:image\/png;base64,/);
+@@
+     expect(html).toContain("viewer-topbar");
+     expect(html).toContain("scene-list");
++    expect(html).toContain("scene-list-toggle");
+     expect(html).toContain("Leaflet 加载失败");
+     expect(html).toContain("data:image/png;base64,ZmFrZQ==");
++    expect(html).not.toContain("project-meta");
++    expect(html).not.toContain("8 Scenes");
+     expect(html).not.toContain("/assets/docs-img");
+     expect(html).not.toContain("docs/img/");
+   });
++
++  it("creates safe HTML filenames from export titles", () => {
++    expect(filenameFromTitle(" 产品 预览 ")).toBe("产品-预览.html");
++    expect(filenameFromTitle('a/b:c*"d')).toBe("a-b-c-d.html");
++    expect(filenameFromTitle(" ")).toBe("interactive-map.html");
++  });
+@@
+       setMaxBounds: () => fakeMap,
++      invalidateSize: () => fakeMap,
+@@
+     expect(dom.window.document.getElementById("project-title")?.textContent).toBe(project.title);
++    const workspace = dom.window.document.querySelector(".viewer-workspace");
++    const toggle = dom.window.document.getElementById("scene-list-toggle") as HTMLButtonElement;
++    toggle.click();
++    expect(workspace?.classList.contains("is-list-hidden")).toBe(true);
++    expect(toggle.textContent).toBe("显示列表");
+ 
+     const sceneButtons = Array.from(dom.window.document.querySelectorAll(".scene-item")) as HTMLButtonElement[];
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:32:47Z)**_
+
+导出前标题、标题化文件名、隐藏左侧列表的代码已经改好。我会跑类型检查和测试，确保导出的 HTML runtime 仍然可用。
+
+_**Agent (gpt-5.5 2026-05-09 03:32:47Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run typecheck`</summary>
+```
+Chunk ID: 1ef3f3
+Wall time: 1.0010 seconds
+Process running with session ID 41392
+Original token count: 12
+Output:
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:32:47Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm test`</summary>
+```
+Chunk ID: 8f34b2
+Wall time: 1.0018 seconds
+Process running with session ID 14085
+Original token count: 22
+Output:
+
+> imghotpod@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.5 /Users/logo/self_repo/imghotpod
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:32:55Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 7f9357
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:32:55Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: f6f57a
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 43
+Output:
+
+ Test Files  2 passed (2)
+      Tests  14 passed (14)
+   Start at  11:32:47
+   Duration  710ms (transform 85ms, setup 0ms, import 565ms, tests 122ms, environment 0ms)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:32:59Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `npm run build`</summary>
+```
+Chunk ID: 070945
+Wall time: 1.0017 seconds
+Process running with session ID 3333
+Original token count: 27
+Output:
+
+> imghotpod@1.0.0 build
+> npm run typecheck && vite build
+
+
+> imghotpod@1.0.0 typecheck
+> tsc --noEmit
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:33:03Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+Chunk ID: 5c1237
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 94
+Output:
+vite v8.0.11 building client environment for production...
+[2Ktransforming...✓ 30 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/client/index.html                   0.40 kB │ gzip:   0.29 kB
+dist/client/assets/index-ax-63qyW.css   23.36 kB │ gzip:   8.55 kB
+dist/client/assets/index-BggGhffv.js   382.35 kB │ gzip: 116.62 kB
+
+✓ built in 99ms
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:33:11Z)**_
+
+<tool-use data-tool-type="unknown" data-tool-name="write_stdin"><details>
+<summary>Tool use: **write_stdin**</summary>
+```
+write_stdin failed: stdin is closed for this session; rerun exec_command with tty=true to keep stdin open
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:33:11Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `git diff -- src/App.tsx src/lib/htmlExport.ts src/lib/htmlExport.test.ts --stat`</summary>
+```
+Chunk ID: 4e76a0
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 882
+Output:
+diff --git a/src/App.tsx b/src/App.tsx
+index ca410e2..5e688ef 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -6,6 +6,7 @@ import { SceneRail } from "./components/SceneRail";
+ import { resolveActionEffect } from "./lib/actionRunner";
+ import { loadImageAssets } from "./lib/assets";
+ import type { ImagePoint } from "./lib/coordinates";
++import { downloadHtml, exportStandaloneHtml, filenameFromTitle } from "./lib/htmlExport";
+ import { STATIC_IMAGE_ASSETS } from "./lib/imageManifest";
+ import {
+   addAnchor,
+@@ -118,6 +119,8 @@ export function App() {
+   const [focusRequest, setFocusRequest] = useState<FocusRequest | undefined>();
+   const [viewRequest, setViewRequest] = useState<ViewRequest | undefined>();
+   const [currentView, setCurrentView] = useState<ViewState | undefined>();
++  const [htmlExporting, setHtmlExporting] = useState(false);
++  const [htmlExportError, setHtmlExportError] = useState<string | undefined>();
+   const importInputRef = useRef<HTMLInputElement | null>(null);
+ 
+   useEffect(() => {
+@@ -395,6 +398,40 @@ export function App() {
+     downloadText("project.json", serializeProject(project));
+   }, [project, updateValidation]);
+ 
++  const handleExportHtml = useCallback(async () => {
++    if (htmlExporting) {
++      return;
++    }
++
++    setHtmlExportError(undefined);
++    const issues = updateValidation(project, "complete");
++    if (issues.length > 0) {
++      setHtmlExportError("当前项目存在校验错误，无法导出 HTML。");
++      return;
++    }
++
++    const exportTitle = window.prompt("请输入导出 HTML 标题", "");
++    if (exportTitle === null) {
++      return;
++    }
++
++    const normalizedTitle = exportTitle.trim();
++    if (!normalizedTitle) {
++      setHtmlExportError("导出 HTML 需要填写标题。");
++      return;
++    }
++
++    setHtmlExporting(true);
++    try {
++      const html = await exportStandaloneHtml(project, { title: normalizedTitle });
++      downloadHtml(filenameFromTitle(normalizedTitle), html);
++    } catch (error) {
++      setHtmlExportError(error instanceof Error ? error.message : "HTML 导出失败");
++    } finally {
++      setHtmlExporting(false);
++    }
++  }, [htmlExporting, project, updateValidation]);
++
+   const handleImportFile = useCallback(
+     async (event: ChangeEvent<HTMLInputElement>) => {
+       const file = event.target.files?.[0];
+@@ -475,6 +512,9 @@ export function App() {
+               <button disabled={previewHistory.length === 0} onClick={handlePreviewBack} type="button">
+                 回退
+               </button>
++              <button disabled={htmlExporting} onClick={handleExportHtml} type="button">
++                {htmlExporting ? "生成 HTML..." : "导出 HTML"}
++              </button>
+             </>
+           )}
+           <button onClick={handleNewProject} type="button">
+@@ -528,6 +568,12 @@ export function App() {
+               {selectedScene?.anchors.length ?? 0} 锚点
+             </span>
+           </div>
++          {htmlExportError ? <div className="canvas-alert">{htmlExportError}</div> : null}
++          {mode === "preview" && validationErrors.length > 0 ? (
++            <div className="canvas-alert">
++              {validationErrors.length} 个校验错误：{validationErrors[0]?.message}
++            </div>
++          ) : null}
+           <LeafletCanvas
+             focusRequest={focusRequest}
+             layoutKey={`${sceneRailCollapsed ? "scene-rail-collapsed" : "scene-rail-open"}:${mode}:${selectedAnchorId ? "anchor-selected" : "anchor-empty"}`}
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:33:21Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `lsof -i :5173 -sTCP:LISTEN -n -P | head`</summary>
+```
+Chunk ID: 03abaa
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 38
+Output:
+COMMAND   PID USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+node    17802 logo   32u  IPv6 0xb1dc9e3ef1786b7f      0t0  TCP *:5173 (LISTEN)
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:33:25Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `kill 17802`</summary>
+```
+Chunk ID: 6909d9
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 0
+Output:
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:33:36Z)**_
+
+已优化导出 HTML：
+
+- 点击“导出 HTML”后会先弹窗要求输入标题。
+- 导出的 HTML 顶部只显示输入的标题，不再显示 `Leaflet 图片画布 MVP` 和 `8 Scenes`。
+- 下载文件名会用输入标题生成，例如 `产品-预览.html`。
+- 导出的 HTML 顶部新增“隐藏列表 / 显示列表”按钮，可以隐藏左侧 Scene 列表。
+- 标题只用于导出副本，不会回写当前编辑器项目。
+
+验证已通过：
+
+```text
+npm run typecheck
+npm test
+npm run build
+```
+
+---
+
+_**User (2026-05-09 03:57:14Z)**_
+
+ll
+
+---
+
+_**Agent (gpt-5.5 2026-05-09 03:57:20Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `ls -la`</summary>
+```
+Chunk ID: f1abae
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 326
+Output:
+total 304
+drwxr-xr-x@  22 logo  staff     704 May  9 11:41 .
+drwxr-xr-x  158 logo  staff    5056 May  8 11:39 ..
+drwxr-xr-x@   4 logo  staff     128 May  8 11:41 .claude
+drwxr-xr-x@   3 logo  staff      96 May  8 11:41 .codex
+drwxr-xr-x@   4 logo  staff     128 May  8 11:41 .cursor
+-rw-r--r--@   1 logo  staff     110 May  8 11:39 .cursorindexingignore
+drwxr-xr-x@  14 logo  staff     448 May  9 11:41 .git
+-rw-r--r--@   1 logo  staff      43 May  8 17:09 .gitignore
+drwxr-xr-x@   6 logo  staff     192 May  9 11:57 .specstory
+drwxr-xr-x@   3 logo  staff      96 May  9 11:41 .vscode
+drwxr-xr-x@   3 logo  staff      96 May  8 17:06 dist
+drwxr-xr-x@   8 logo  staff     256 May  9 11:01 docs
+-rw-r--r--@   1 logo  staff     310 May  8 16:59 index.html
+drwxr-xr-x@ 167 logo  staff    5344 May  8 17:06 node_modules
+drwxr-xr-x@   5 logo  staff     160 May  8 11:41 openspec
+-rw-r--r--@   1 logo  staff  126899 May  8 15:50 package-lock.json
+-rw-r--r--@   1 logo  staff    1110 May  8 16:59 package.json
+drwxr-xr-x@   3 logo  staff      96 May  8 16:59 server
+drwxr-xr-x@   7 logo  staff     224 May  8 17:05 src
+-rw-r--r--@   1 logo  staff     611 May  8 16:59 tsconfig.json
+-rw-r--r--@   1 logo  staff     200 May  8 16:59 vite.config.ts
+-rw-r--r--@   1 logo  staff     154 May  8 16:59 vitest.config.ts
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 03:57:31Z)**_
+
+```text
+total 304
+drwxr-xr-x@  22 logo  staff     704 May  9 11:41 .
+drwxr-xr-x  158 logo  staff    5056 May  8 11:39 ..
+drwxr-xr-x@   4 logo  staff     128 May  8 11:41 .claude
+drwxr-xr-x@   3 logo  staff      96 May  8 11:41 .codex
+drwxr-xr-x@   4 logo  staff     128 May  8 11:41 .cursor
+drwxr-xr-x@  14 logo  staff     448 May  9 11:41 .git
+drwxr-xr-x@   6 logo  staff     192 May  9 11:57 .specstory
+drwxr-xr-x@   3 logo  staff      96 May  9 11:41 .vscode
+drwxr-xr-x@   3 logo  staff      96 May  8 17:06 dist
+drwxr-xr-x@   8 logo  staff     256 May  9 11:01 docs
+drwxr-xr-x@ 167 logo  staff    5344 May  8 17:06 node_modules
+drwxr-xr-x@   5 logo  staff     160 May  8 11:41 openspec
+drwxr-xr-x@   3 logo  staff      96 May  8 16:59 server
+drwxr-xr-x@   7 logo  staff     224 May  8 17:05 src
+```
+
+---
+
+_**User (2026-05-09 04:05:04Z)**_
+
+git status
+
+---
+
+_**Agent (gpt-5.5 2026-05-09 04:05:08Z)**_
+
+<tool-use data-tool-type="shell" data-tool-name="exec_command"><details>
+<summary>Tool use: **exec_command** `git status --short`</summary>
+```
+Chunk ID: 49383c
+Wall time: 0.0000 seconds
+Process exited with code 0
+Original token count: 151
+Output:
+ M .specstory/.project.json
+ M .specstory/history/2026-05-08_03-48-45Z-docs-prd-leaflet-md.md
+ M .specstory/statistics.json
+ M "docs/research/Obsidian \346\217\222\344\273\266\345\214\226\350\260\203\347\240\224.md"
+ M openspec/changes/add-single-html-preview-export/tasks.md
+ M src/App.tsx
+ M src/styles.css
+?? .vscode/
+?? "docs/prd/Obsidian \346\217\222\344\273\266\345\214\226.md"
+?? "docs/prd/Obsidian \346\217\222\344\273\266\345\214\226\346\212\200\346\234\257\346\226\207\346\241\243.md"
+?? docs/single_pure_html/
+?? src/lib/htmlExport.test.ts
+?? src/lib/htmlExport.ts
+?? src/lib/jsdom-test.d.ts
+```
+</details></tool-use>
+
+_**Agent (gpt-5.5 2026-05-09 04:05:18Z)**_
+
+```text
+ M .specstory/.project.json
+ M .specstory/history/2026-05-08_03-48-45Z-docs-prd-leaflet-md.md
+ M .specstory/statistics.json
+ M docs/research/Obsidian 插件化调研.md
+ M openspec/changes/add-single-html-preview-export/tasks.md
+ M src/App.tsx
+ M src/styles.css
+?? .vscode/
+?? docs/prd/Obsidian 插件化.md
+?? docs/prd/Obsidian 插件化技术文档.md
+?? docs/single_pure_html/
+?? src/lib/htmlExport.test.ts
+?? src/lib/htmlExport.ts
+?? src/lib/jsdom-test.d.ts
+```
